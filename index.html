@@ -392,6 +392,9 @@
   .status-Not-Taken{background:var(--panel-3);color:var(--muted);}
   .status-Declined{background:var(--blood-soft);color:var(--blood-bright);}
   .status-Lapsed-Chargeback{background:var(--blood-soft);color:var(--blood-bright);}
+  .status-Approved{background:var(--ok-soft);color:var(--ok);}
+  .status-Lapsed{background:var(--blood-soft);color:var(--blood-bright);}
+  .status-Chargeback{background:var(--blood-soft);color:var(--blood-bright);}
   .table-toolbar{display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap;align-items:center;justify-content:space-between;}
   .table-toolbar select,.table-toolbar input{width:auto;min-width:130px;}
   .row-actions{display:flex;gap:4px;}
@@ -662,10 +665,12 @@
           <select id="ls_status">
             <option>Submitted</option>
             <option>Pending</option>
+            <option>Approved</option>
             <option>Issued & Paid</option>
             <option>Not Taken</option>
             <option>Declined</option>
-            <option>Lapsed / Chargeback</option>
+            <option>Lapsed</option>
+            <option>Chargeback</option>
           </select>
         </div>
         <div class="field">
@@ -980,6 +985,24 @@
     <!-- ---- Sales Log ---- -->
     <div id="pt-sub-saleslog" class="subsection">
       <div class="panel">
+        <h2>Book snapshot</h2>
+        <p class="desc">
+          Issued &amp; Paid is by effective date (or submit date if no effective date is set); Approved Business
+          is whatever's currently sitting in Approved status, not yet issued. Placement = Issued &amp; Paid ÷
+          (Issued &amp; Paid + Not Taken + Declined). Persistency = currently Issued &amp; Paid ÷ everything that
+          was ever issued (Issued &amp; Paid + Lapsed + Chargeback). Changing a sale's status here only updates
+          your private Production Tracker — it never touches or removes anything from the team leaderboard.
+        </p>
+        <div class="calc-strip" style="margin-top:0;">
+          <div class="calc-item"><div class="k">Issued &amp; Paid (MTD)</div><div class="v" id="pt_slog_issuedMtd">$0</div></div>
+          <div class="calc-item"><div class="k">Issued &amp; Paid Count (MTD)</div><div class="v" id="pt_slog_issuedMtdCount">0</div></div>
+          <div class="calc-item"><div class="k">Approved Business</div><div class="v" id="pt_slog_approvedAP">$0</div></div>
+          <div class="calc-item"><div class="k">Approved Count</div><div class="v" id="pt_slog_approvedCount">0</div></div>
+          <div class="calc-item"><div class="k">Placement Rate</div><div class="v" id="pt_slog_placement">—</div></div>
+          <div class="calc-item"><div class="k">Persistency</div><div class="v" id="pt_slog_persistency">—</div></div>
+        </div>
+      </div>
+      <div class="panel">
         <div class="table-toolbar">
           <input id="pt_searchClient" type="text" placeholder="Search client...">
           <div class="filters" style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -988,10 +1011,12 @@
               <option value="">All statuses</option>
               <option>Submitted</option>
               <option>Pending</option>
+              <option>Approved</option>
               <option>Issued & Paid</option>
               <option>Not Taken</option>
               <option>Declined</option>
-              <option>Lapsed / Chargeback</option>
+              <option>Lapsed</option>
+              <option>Chargeback</option>
             </select>
           </div>
         </div>
@@ -1057,9 +1082,11 @@
           <div class="field">
             <label>Status</label>
             <select id="pt_e_status">
-              <option>Submitted</option><option>Pending</option><option>Issued & Paid</option>
-              <option>Not Taken</option><option>Declined</option><option>Lapsed / Chargeback</option>
+              <option>Submitted</option><option>Pending</option><option>Approved</option><option>Issued & Paid</option>
+              <option>Not Taken</option><option>Declined</option><option>Lapsed</option><option>Chargeback</option>
+              <option>Lapsed / Chargeback</option>
             </select>
+            <span class="hint" id="pt_e_statusLegacyHint" style="display:none;">This sale is on the old combined "Lapsed / Chargeback" status — pick Lapsed or Chargeback to split it out, or leave as-is.</span>
           </div>
           <div class="field backend-toggle" style="margin-top:22px;">
             <input type="checkbox" id="pt_e_backendReceived">
@@ -2634,7 +2661,7 @@
     const sales = state.sales;
     const submitted = sales;
     const issued = sales.filter(s=> s.status==="Issued & Paid");
-    const lapsed = sales.filter(s=> s.status==="Lapsed / Chargeback");
+    const lapsed = sales.filter(s=> s.status==="Lapsed / Chargeback" || s.status==="Lapsed" || s.status==="Chargeback");
     const totalAP = submitted.reduce((a,s)=>a+s.ap,0);
     const advancePaid = issued.reduce((a,s)=>a+s.advanceAmt,0);
     const backendPending = issued.filter(s=>!s.backendReceived).reduce((a,s)=>a+s.backendAmt,0);
@@ -2908,7 +2935,7 @@
         <td class="num">${fmtMoney(s.advanceAmt)}${s.capped?' <span style="color:var(--warn);font-size:10px;" title="Advance capped by carrier">CAP</span>':''}</td>
         <td class="num">${fmtMoney(s.backendAmt)}${s.backendReceived?' ✓':''}</td>
         <td><select class="pt-status-select" data-id="${s.id}" style="width:auto;padding:4px 8px;font-size:11px;">
-              ${["Submitted","Pending","Issued & Paid","Not Taken","Declined","Lapsed / Chargeback"].map(opt=>`<option ${opt===s.status?'selected':''}>${opt}</option>`).join("")}
+              ${["Submitted","Pending","Approved","Issued & Paid","Not Taken","Declined","Lapsed","Chargeback","Lapsed / Chargeback"].filter(opt=> opt!=="Lapsed / Chargeback" || s.status==="Lapsed / Chargeback").map(opt=>`<option ${opt===s.status?'selected':''}>${opt}</option>`).join("")}
             </select></td>
         <td class="row-actions">
           <button class="icon-btn pt-sale-edit" data-id="${s.id}" title="Edit">
@@ -2927,7 +2954,7 @@
     body.querySelectorAll(".pt-status-select").forEach(sel=>{
       sel.addEventListener("change", ()=>{
         const sale = state.sales.find(s=>s.id===sel.dataset.id);
-        if(sale){ sale.status = sel.value; saveState(); renderPtDashboard(); }
+        if(sale){ sale.status = sel.value; saveState(); renderPtDashboard(); renderPtSalesLogStats(); }
       });
     });
     body.querySelectorAll(".pt-backend-toggle").forEach(btn=>{
@@ -2952,6 +2979,37 @@
         saveState(); renderPtSalesTable(); renderPtDashboard();
       });
     });
+    renderPtSalesLogStats();
+  }
+  function renderPtSalesLogStats(){
+    const elIssuedMtd = document.getElementById("pt_slog_issuedMtd");
+    if(!elIssuedMtd) return; // panel not in DOM yet
+    const sales = state.sales;
+    const isLapsedOrCb = s => s.status==="Lapsed / Chargeback" || s.status==="Lapsed" || s.status==="Chargeback";
+    const range = getPtPeriodRange("month");
+    const issuedAll = sales.filter(s=> s.status==="Issued & Paid");
+    const issuedMtd = issuedAll.filter(s=>{
+      const base = s.effectiveDate || s.date;
+      if(!base) return false;
+      const d = new Date(base+"T00:00:00");
+      return d >= range.start && d < range.end;
+    });
+    const approved = sales.filter(s=> s.status==="Approved");
+    const notTaken = sales.filter(s=> s.status==="Not Taken");
+    const declined = sales.filter(s=> s.status==="Declined");
+    const lapsedOrCb = sales.filter(isLapsedOrCb);
+    const issuedMtdAP = issuedMtd.reduce((a,s)=>a+(s.ap||0),0);
+    const approvedAP = approved.reduce((a,s)=>a+(s.ap||0),0);
+    const placementDenom = issuedAll.length + notTaken.length + declined.length;
+    const placement = placementDenom>0 ? (issuedAll.length/placementDenom*100) : null;
+    const persistDenom = issuedAll.length + lapsedOrCb.length;
+    const persistency = persistDenom>0 ? (issuedAll.length/persistDenom*100) : null;
+    elIssuedMtd.textContent = fmtMoney(issuedMtdAP);
+    document.getElementById("pt_slog_issuedMtdCount").textContent = issuedMtd.length;
+    document.getElementById("pt_slog_approvedAP").textContent = fmtMoney(approvedAP);
+    document.getElementById("pt_slog_approvedCount").textContent = approved.length;
+    document.getElementById("pt_slog_placement").textContent = placement===null ? "—" : placement.toFixed(0)+"%";
+    document.getElementById("pt_slog_persistency").textContent = persistency===null ? "—" : persistency.toFixed(0)+"%";
   }
   function ptEditPopulateProducts(){
     const carrierName = document.getElementById("pt_e_carrier").value;
@@ -3005,6 +3063,7 @@
     document.getElementById("pt_e_premType").value = sale.premType || "monthly";
     document.getElementById("pt_e_premium").value = sale.premium || "";
     document.getElementById("pt_e_status").value = sale.status || "Submitted";
+    document.getElementById("pt_e_statusLegacyHint").style.display = (sale.status==="Lapsed / Chargeback") ? "" : "none";
     document.getElementById("pt_e_backendReceived").checked = !!sale.backendReceived;
     document.getElementById("pt_e_capped").checked = !!sale.capped;
     document.getElementById("pt_e_referralSale").value = sale.referralSale || "No";
@@ -3638,7 +3697,7 @@
     reset:"reset",
     notes:"notes", note:"notes"
   };
-  const VALID_STATUSES = ["Submitted","Pending","Issued & Paid","Not Taken","Declined","Lapsed / Chargeback"];
+  const VALID_STATUSES = ["Submitted","Pending","Approved","Issued & Paid","Not Taken","Declined","Lapsed","Chargeback","Lapsed / Chargeback"];
   document.getElementById("pt_importCsvBtn").addEventListener("click", async ()=>{
     const fileInput = document.getElementById("pt_importCsvFile");
     const resultEl = document.getElementById("pt_csvImportResult");
