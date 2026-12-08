@@ -995,9 +995,11 @@
         <h2>Book snapshot</h2>
         <p class="desc">
           All four numbers below are windowed by whatever period you pick (by effective date, or submit date if
-          no effective date is set). Placement = Issued &amp; Paid ÷ (Issued &amp; Paid + Not Taken + Declined),
-          within that window. Persistency = Issued &amp; Paid ÷ everything that was issued and has since lapsed
-          or charged back (Issued &amp; Paid + Lapsed + Chargeback), also within that window.
+          no effective date is set). "Issued &amp; Paid" here is a historical total — once a policy in this window
+          reaches Issued &amp; Paid, it stays counted here even if it later lapses or charges back (same rule as
+          the leaderboard: a chargeback never erases the original sale). Placement = everything ever issued in
+          this window ÷ (that + Not Taken + Declined). Persistency = however much of that historical total is
+          still active today (still Issued &amp; Paid, not lapsed/charged back) ÷ the historical total.
           Changing a sale's status here only updates your private Production Tracker — it never touches or
           removes anything from the team leaderboard.
         </p>
@@ -1024,7 +1026,9 @@
         </div>
         <div class="calc-strip" style="margin-top:0;">
           <div class="calc-item"><div class="k">Issued &amp; Paid</div><div class="v" id="pt_slog_issuedMtd">$0</div></div>
-          <div class="calc-item"><div class="k">Issued &amp; Paid Count</div><div class="v" id="pt_slog_issuedMtdCount">0</div></div>
+          <div class="calc-item"><div class="k">Issued &amp; Paid Count</div><div class="v" id="pt_slog_issuedMtdCount">0</div>
+            <div id="pt_slog_stillActiveNote" style="font-size:10.5px;color:var(--muted);margin-top:4px;"></div>
+          </div>
           <div class="calc-item"><div class="k">Approved Business</div><div class="v" id="pt_slog_approvedAP">$0</div></div>
           <div class="calc-item"><div class="k">Approved Count</div><div class="v" id="pt_slog_approvedCount">0</div></div>
           <div class="calc-item"><div class="k">Placement Rate</div><div class="v" id="pt_slog_placement">—</div></div>
@@ -2763,14 +2767,25 @@
     if(isNaN(d)) return false;
     return d>=start && d<end;
   }
+  // A sale counts as "ever issued" once it reaches Issued & Paid status, even if it later lapses
+  // or charges back — matching the rest of the app's rule that a chargeback never erases a sale's
+  // place on the leaderboard or its production history. Without this, a policy issued in, say,
+  // October that charges back in December would retroactively vanish from October's Issued & Paid
+  // totals the moment its status changed — shrinking a month's numbers after the fact, which is
+  // the bug behind "the IP is wrong" / persistency looking off.
+  function everIssuedStatus(s){
+    return s.status==="Issued & Paid" || s.status==="Lapsed" || s.status==="Chargeback" || s.status==="Lapsed / Chargeback";
+  }
   function computeMetrics(start, end){
     // "Applications"/"AP Submitted" reflect submission activity for the period, so they're
     // windowed by submit date. Issued & Paid figures are windowed by EFFECTIVE date instead
     // (falling back to submit date only if no effective date is set) — so finally marking an
     // old policy Issued & Paid, or backfilling one you forgot, attributes it to the month it was
     // actually effective, not the month you happened to update it or log it into the tracker.
+    // "issued" here means "ever reached Issued & Paid with an effective date in this window" —
+    // it does NOT shrink later if the policy lapses or charges back (see everIssuedStatus above).
     const sales = state.sales.filter(s=>dateInRangePt(s.date, start, end));
-    const issued = state.sales.filter(s=> s.status==="Issued & Paid" && dateInRangePt(s.effectiveDate || s.date, start, end));
+    const issued = state.sales.filter(s=> everIssuedStatus(s) && dateInRangePt(s.effectiveDate || s.date, start, end));
     const totalAP = sales.reduce((a,s)=>a+s.ap,0);
     const count = sales.length;
     const avgAP = count ? totalAP/count : 0;
@@ -3195,7 +3210,6 @@
     const elIssuedMtd = document.getElementById("pt_slog_issuedMtd");
     if(!elIssuedMtd) return; // panel not in DOM yet
     const sales = state.sales;
-    const isLapsedOrCb = s => s.status==="Lapsed / Chargeback" || s.status==="Lapsed" || s.status==="Chargeback";
     const range = getPtSlogPeriodRange();
     const inWindow = s=>{
       const base = s.effectiveDate || s.date;
@@ -3204,19 +3218,30 @@
       if(isNaN(d)) return false;
       return d >= range.start && d < range.end;
     };
-    const issuedMtd = sales.filter(s=> s.status==="Issued & Paid").filter(inWindow); // windowed by the period tabs above
+    // "Issued & Paid" here means "ever reached Issued & Paid with an effective date in this
+    // window" — it's a historical total and does NOT shrink later if a policy in it goes on to
+    // lapse or charge back (same rule as everywhere else: a chargeback never erases the original
+    // sale from your production history or the leaderboard). Persistency is the separate question
+    // of how much of that historical total is STILL active (status still Issued & Paid) today.
+    const everIssuedMtd = sales.filter(s=> everIssuedStatus(s)).filter(inWindow); // windowed by the period tabs above
+    const stillIssuedMtd = everIssuedMtd.filter(s=> s.status==="Issued & Paid");
     const approved = sales.filter(s=> s.status==="Approved").filter(inWindow); // windowed by the period tabs above
     const notTaken = sales.filter(s=> s.status==="Not Taken").filter(inWindow);
     const declined = sales.filter(s=> s.status==="Declined").filter(inWindow);
-    const lapsedOrCb = sales.filter(isLapsedOrCb).filter(inWindow);
-    const issuedMtdAP = issuedMtd.reduce((a,s)=>a+(s.ap||0),0);
+    const issuedMtdAP = everIssuedMtd.reduce((a,s)=>a+(s.ap||0),0);
     const approvedAP = approved.reduce((a,s)=>a+(s.ap||0),0);
-    const placementDenom = issuedMtd.length + notTaken.length + declined.length;
-    const placement = placementDenom>0 ? (issuedMtd.length/placementDenom*100) : null;
-    const persistDenom = issuedMtd.length + lapsedOrCb.length;
-    const persistency = persistDenom>0 ? (issuedMtd.length/persistDenom*100) : null;
+    const placementDenom = everIssuedMtd.length + notTaken.length + declined.length;
+    const placement = placementDenom>0 ? (everIssuedMtd.length/placementDenom*100) : null;
+    const persistDenom = everIssuedMtd.length;
+    const persistency = persistDenom>0 ? (stillIssuedMtd.length/persistDenom*100) : null;
     elIssuedMtd.textContent = fmtMoney(issuedMtdAP);
-    document.getElementById("pt_slog_issuedMtdCount").textContent = issuedMtd.length;
+    document.getElementById("pt_slog_issuedMtdCount").textContent = everIssuedMtd.length;
+    const stillActiveNote = document.getElementById("pt_slog_stillActiveNote");
+    if(stillActiveNote){
+      stillActiveNote.textContent = (everIssuedMtd.length - stillIssuedMtd.length) > 0
+        ? stillIssuedMtd.length + " still active"
+        : "";
+    }
     document.getElementById("pt_slog_approvedAP").textContent = fmtMoney(approvedAP);
     document.getElementById("pt_slog_approvedCount").textContent = approved.length;
     document.getElementById("pt_slog_placement").textContent = placement===null ? "—" : placement.toFixed(0)+"%";
@@ -3429,7 +3454,7 @@
     // sales specifically) effective this month — even if it was submitted/backfilled some other month.
     const rows = state.sales.filter(s=>{
       const submittedInRange = dateInRangePt(s.date, start, end);
-      const issuedEffectiveInRange = s.status==="Issued & Paid" && dateInRangePt(s.effectiveDate || s.date, start, end);
+      const issuedEffectiveInRange = everIssuedStatus(s) && dateInRangePt(s.effectiveDate || s.date, start, end);
       return submittedInRange || issuedEffectiveInRange;
     }).sort((a,b)=> (b.effectiveDate||b.date).localeCompare(a.effectiveDate||a.date));
     const body = document.getElementById("pt_calSalesBody");
@@ -3439,7 +3464,7 @@
     empty.classList.add("hidden");
     rows.forEach(s=>{
       const c = saleCarrierDisplay(s);
-      const dateShown = (s.status==="Issued & Paid") ? (s.effectiveDate || s.date) : s.date;
+      const dateShown = everIssuedStatus(s) ? (s.effectiveDate || s.date) : s.date;
       const tr = document.createElement("tr");
       tr.innerHTML = `
         <td class="num">${escapeHtml(dateShown||"—")}</td>
