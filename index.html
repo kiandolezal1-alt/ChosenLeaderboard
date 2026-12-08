@@ -385,7 +385,7 @@
   .carrier-tag{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;}
   .dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;}
   .num{font-family:'SF Mono','Courier New',Courier,monospace;font-size:11.5px;}
-  .status-pill{display:inline-block;padding:3.5px 9px;border-radius:999px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:0.3px;}
+  .status-pill{display:inline-block;padding:3.5px 9px;border-radius:999px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:0.3px;background:var(--panel-3);color:var(--muted);}
   .status-Submitted{background:var(--panel-3);color:var(--muted);}
   .status-Pending{background:var(--warn-soft);color:var(--warn);}
   .status-Issued-Paid{background:var(--ok-soft);color:var(--ok);}
@@ -672,7 +672,9 @@
             <option>Declined</option>
             <option>Lapsed</option>
             <option>Chargeback</option>
+            <option value="__custom__">Custom…</option>
           </select>
+          <input id="ls_status_custom" type="text" placeholder="Type your custom status" class="hidden" style="margin-top:8px;">
         </div>
         <div class="field">
           <label>Client Name <span class="hint">kept private to your tracker</span></label>
@@ -997,9 +999,11 @@
           All four numbers below are windowed by whatever period you pick (by effective date, or submit date if
           no effective date is set). "Issued &amp; Paid" here is a historical total — once a policy in this window
           reaches Issued &amp; Paid, it stays counted here even if it later lapses or charges back (same rule as
-          the leaderboard: a chargeback never erases the original sale). Placement = everything ever issued in
-          this window ÷ (that + Not Taken + Declined). Persistency = however much of that historical total is
-          still active today (still Issued &amp; Paid, not lapsed/charged back) ÷ the historical total.
+          the leaderboard: a chargeback never erases the original sale). "Approved Business" is everything
+          underwriting approved, whether it's still sitting at Approved or went on to actually issue (Issued &amp;
+          Paid, Lapsed, or Chargeback all count too — they were approved on the way there). Placement = everything
+          ever issued in this window ÷ (that + Not Taken + Declined). Persistency = however much of that historical
+          total is still active today (still Issued &amp; Paid, not lapsed/charged back) ÷ the historical total.
           Changing a sale's status here only updates your private Production Tracker — it never touches or
           removes anything from the team leaderboard.
         </p>
@@ -1118,7 +1122,9 @@
               <option>Submitted</option><option>Pending</option><option>Approved</option><option>Issued & Paid</option>
               <option>Not Taken</option><option>Declined</option><option>Lapsed</option><option>Chargeback</option>
               <option>Lapsed / Chargeback</option>
+              <option value="__custom__">Custom…</option>
             </select>
+            <input id="pt_e_status_custom" type="text" placeholder="Type your custom status" class="hidden" style="margin-top:8px;">
             <span class="hint" id="pt_e_statusLegacyHint" style="display:none;">This sale is on the old combined "Lapsed / Chargeback" status — pick Lapsed or Chargeback to split it out, or leave as-is.</span>
           </div>
           <div class="field backend-toggle" style="margin-top:22px;">
@@ -1913,7 +1919,8 @@
     const firstTime = document.getElementById("ls_first_time").value;
     const premType = document.getElementById("ls_premtype").value;
     const premium = parseFloat(document.getElementById("ls_amount").value);
-    const status = document.getElementById("ls_status").value;
+    const statusRaw = document.getElementById("ls_status").value;
+    const status = statusRaw==="__custom__" ? (document.getElementById("ls_status_custom").value.trim() || "Submitted") : statusRaw;
     const backendReceived = document.getElementById("ls_backend_received").checked;
     const capped = document.getElementById("ls_capped").checked;
     const applyToDebt = document.getElementById("ls_debtRow").classList.contains("hidden") ? true : document.getElementById("ls_applyToDebt").checked;
@@ -1924,6 +1931,7 @@
     if(!product){ alert("Pick a product."); return; }
     if(!client){ alert("Enter a client name."); return; }
     if(isNaN(premium) || premium<=0){ alert("Enter a premium amount."); return; }
+    if(statusRaw==="__custom__" && !document.getElementById("ls_status_custom").value.trim()){ alert("Type a custom status, or pick one from the list."); return; }
     const calc = lsCurrentCalc();
     const btn = document.getElementById("submitEntryBtn");
     btn.textContent = "Submitting..."; btn.disabled = true;
@@ -1951,6 +1959,8 @@
       document.getElementById("ls_effective_date").value = "";
       document.getElementById("ls_first_time").value = "No";
       document.getElementById("ls_status").value = "Submitted";
+      document.getElementById("ls_status_custom").value = "";
+      document.getElementById("ls_status_custom").classList.add("hidden");
       document.getElementById("ls_backend_received").checked = false;
       document.getElementById("ls_capped").checked = false;
       document.getElementById("ls_applyToDebt").checked = true;
@@ -2307,6 +2317,11 @@
   document.getElementById("ls_carrier").addEventListener("change", refreshLsProductOptions);
   document.getElementById("ls_product").addEventListener("change", lsRecalc);
   document.getElementById("ls_applyToDebt").addEventListener("change", lsRecalc);
+  document.getElementById("ls_status").addEventListener("change", ()=>{
+    const isCustom = document.getElementById("ls_status").value === "__custom__";
+    document.getElementById("ls_status_custom").classList.toggle("hidden", !isCustom);
+    if(isCustom) document.getElementById("ls_status_custom").focus();
+  });
   document.getElementById("refreshBoardBtn").addEventListener("click", async ()=>{
     await refreshEntries(true);
     renderAll();
@@ -3161,6 +3176,8 @@
         <td class="num">${fmtMoney(s.backendAmt)}${s.backendReceived?' ✓':''}</td>
         <td><select class="pt-status-select" data-id="${s.id}" style="width:auto;padding:4px 8px;font-size:11px;">
               ${["Submitted","Pending","Approved","Issued & Paid","Not Taken","Declined","Lapsed","Chargeback","Lapsed / Chargeback"].filter(opt=> opt!=="Lapsed / Chargeback" || s.status==="Lapsed / Chargeback").map(opt=>`<option ${opt===s.status?'selected':''}>${opt}</option>`).join("")}
+              ${(s.status && !["Submitted","Pending","Approved","Issued & Paid","Not Taken","Declined","Lapsed","Chargeback","Lapsed / Chargeback"].includes(s.status)) ? `<option value="${escapeHtml(s.status)}" selected>${escapeHtml(s.status)}</option>` : ''}
+              <option value="__custom__">Custom…</option>
             </select></td>
         <td class="row-actions">
           <button class="icon-btn pt-sale-edit" data-id="${s.id}" title="Edit">
@@ -3179,7 +3196,18 @@
     body.querySelectorAll(".pt-status-select").forEach(sel=>{
       sel.addEventListener("change", ()=>{
         const sale = state.sales.find(s=>s.id===sel.dataset.id);
-        if(sale){ sale.status = sel.value; saveState(); renderPtDashboard(); renderPtSalesLogStats(); }
+        if(!sale) return;
+        if(sel.value==="__custom__"){
+          const custom = prompt("Enter a custom status for this sale:", "");
+          if(custom && custom.trim()){
+            sale.status = custom.trim();
+            saveState(); renderPtSalesTable(); renderPtDashboard(); renderPtSalesLogStats();
+          } else {
+            renderPtSalesTable(); // revert the select back to the sale's actual status
+          }
+          return;
+        }
+        sale.status = sel.value; saveState(); renderPtDashboard(); renderPtSalesLogStats();
       });
     });
     body.querySelectorAll(".pt-backend-toggle").forEach(btn=>{
@@ -3225,7 +3253,10 @@
     // of how much of that historical total is STILL active (status still Issued & Paid) today.
     const everIssuedMtd = sales.filter(s=> everIssuedStatus(s)).filter(inWindow); // windowed by the period tabs above
     const stillIssuedMtd = everIssuedMtd.filter(s=> s.status==="Issued & Paid");
-    const approved = sales.filter(s=> s.status==="Approved").filter(inWindow); // windowed by the period tabs above
+    // Approved Business = everything underwriting approved, whether it's still sitting at
+    // Approved or went on to actually issue (Issued & Paid, and anything downstream of that like
+    // Lapsed/Chargeback) — it was still approved business either way.
+    const approved = sales.filter(s=> s.status==="Approved" || everIssuedStatus(s)).filter(inWindow); // windowed by the period tabs above
     const notTaken = sales.filter(s=> s.status==="Not Taken").filter(inWindow);
     const declined = sales.filter(s=> s.status==="Declined").filter(inWindow);
     const issuedMtdAP = everIssuedMtd.reduce((a,s)=>a+(s.ap||0),0);
@@ -3307,6 +3338,11 @@
     document.getElementById(id).addEventListener("change", ptEditRecalc);
   });
   document.getElementById("pt_e_applyToDebt").addEventListener("change", ptEditRecalc);
+  document.getElementById("pt_e_status").addEventListener("change", ()=>{
+    const isCustom = document.getElementById("pt_e_status").value === "__custom__";
+    document.getElementById("pt_e_status_custom").classList.toggle("hidden", !isCustom);
+    if(isCustom) document.getElementById("pt_e_status_custom").focus();
+  });
   function startEditSale(id){
     const sale = state.sales.find(s=>s.id===id);
     if(!sale) return;
@@ -3323,7 +3359,16 @@
     if(sale.product) document.getElementById("pt_e_product").value = canonicalProductName(sale.carrier, sale.product);
     document.getElementById("pt_e_premType").value = sale.premType || "monthly";
     document.getElementById("pt_e_premium").value = sale.premium || "";
-    document.getElementById("pt_e_status").value = sale.status || "Submitted";
+    const knownEditStatuses = ["Submitted","Pending","Approved","Issued & Paid","Not Taken","Declined","Lapsed","Chargeback","Lapsed / Chargeback"];
+    if(sale.status && !knownEditStatuses.includes(sale.status)){
+      document.getElementById("pt_e_status").value = "__custom__";
+      document.getElementById("pt_e_status_custom").value = sale.status;
+      document.getElementById("pt_e_status_custom").classList.remove("hidden");
+    } else {
+      document.getElementById("pt_e_status").value = sale.status || "Submitted";
+      document.getElementById("pt_e_status_custom").value = "";
+      document.getElementById("pt_e_status_custom").classList.add("hidden");
+    }
     document.getElementById("pt_e_statusLegacyHint").style.display = (sale.status==="Lapsed / Chargeback") ? "" : "none";
     document.getElementById("pt_e_backendReceived").checked = !!sale.backendReceived;
     document.getElementById("pt_e_capped").checked = !!sale.capped;
@@ -3360,6 +3405,9 @@
     const productName = document.getElementById("pt_e_product").value;
     if(!client){ alert("Enter a client name."); return; }
     if(!carrierName){ alert("Pick a carrier."); return; }
+    const statusRawEdit = document.getElementById("pt_e_status").value;
+    if(statusRawEdit==="__custom__" && !document.getElementById("pt_e_status_custom").value.trim()){ alert("Type a custom status, or pick one from the list."); return; }
+    const statusEdit = statusRawEdit==="__custom__" ? document.getElementById("pt_e_status_custom").value.trim() : statusRawEdit;
     const sugg = window.PT.getCompForSelection(carrierName, productName);
     const override = ptEditOverrideComp();
     const comp = override !== null ? override : (sugg ? sugg.comp : 0);
@@ -3385,7 +3433,7 @@
       comp, contractLevel: override !== null ? (existing.contractLevel || state.contractLevel||100) : (sugg ? sugg.level : (state.contractLevel||100)),
       manualCompOverride: override,
       capped: document.getElementById("pt_e_capped").checked, ap, commission, advanceAmt, backendAmt,
-      status: document.getElementById("pt_e_status").value,
+      status: statusEdit,
       backendReceived: newBackendReceived,
       backendMonthsReceived: newBackendMonthsReceived,
       applyToDebt: applyToDebtChecked, debtApplied: newDebtApplied,
