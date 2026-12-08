@@ -887,7 +887,7 @@
       </div>
       <div class="panel">
         <h2 id="pt_periodPanelTitle">This Month</h2>
-        <p class="desc">AP submitted, commission earned, expected vs. actual deposits, and lead spend for the selected period.</p>
+        <p class="desc">AP submitted is by submit date. Issued &amp; Paid, commission, and deposits are by effective date instead (falling back to submit date if none is set) — so marking an old policy Issued &amp; Paid today attributes it to the month it was actually effective, not this one.</p>
         <div class="calc-strip" style="margin-top:0;">
           <div class="calc-item"><div class="k">AP Submitted</div><div class="v" id="pt_pmAP">$0</div></div>
           <div class="calc-item"><div class="k">Applications</div><div class="v" id="pt_pmCount">0</div></div>
@@ -1169,7 +1169,7 @@
       </div>
       <div class="panel">
         <h2 id="pt_calDetailTitle">Month metrics</h2>
-        <p class="desc">AP, commission, deposits, and lead spend for the selected month.</p>
+        <p class="desc">AP submitted is by submit date; Issued &amp; Paid, commission, and deposits are by effective date (falling back to submit date if none is set) for the selected month.</p>
         <div class="calc-strip" style="margin-top:0;">
           <div class="calc-item"><div class="k">AP Submitted</div><div class="v" id="pt_calAP">$0</div></div>
           <div class="calc-item"><div class="k">Applications</div><div class="v" id="pt_calCount">0</div></div>
@@ -2705,8 +2705,13 @@
     return d>=start && d<end;
   }
   function computeMetrics(start, end){
+    // "Applications"/"AP Submitted" reflect submission activity for the period, so they're
+    // windowed by submit date. Issued & Paid figures are windowed by EFFECTIVE date instead
+    // (falling back to submit date only if no effective date is set) — so finally marking an
+    // old policy Issued & Paid, or backfilling one you forgot, attributes it to the month it was
+    // actually effective, not the month you happened to update it or log it into the tracker.
     const sales = state.sales.filter(s=>dateInRangePt(s.date, start, end));
-    const issued = sales.filter(s=>s.status==="Issued & Paid");
+    const issued = state.sales.filter(s=> s.status==="Issued & Paid" && dateInRangePt(s.effectiveDate || s.date, start, end));
     const totalAP = sales.reduce((a,s)=>a+s.ap,0);
     const count = sales.length;
     const avgAP = count ? totalAP/count : 0;
@@ -3327,7 +3332,13 @@
     setGapText("pt_calDepositGap", m.depositGap);
     document.getElementById("pt_calLeadSpend").textContent = fmtMoney(m.leadSpend);
     document.getElementById("pt_calROI").textContent = fmtROI(m.roi);
-    const rows = state.sales.filter(s=>dateInRangePt(s.date,start,end)).sort((a,b)=>b.date.localeCompare(a.date));
+    // Shows every sale relevant to either stat above: submitted this month, OR (for Issued & Paid
+    // sales specifically) effective this month — even if it was submitted/backfilled some other month.
+    const rows = state.sales.filter(s=>{
+      const submittedInRange = dateInRangePt(s.date, start, end);
+      const issuedEffectiveInRange = s.status==="Issued & Paid" && dateInRangePt(s.effectiveDate || s.date, start, end);
+      return submittedInRange || issuedEffectiveInRange;
+    }).sort((a,b)=> (b.effectiveDate||b.date).localeCompare(a.effectiveDate||a.date));
     const body = document.getElementById("pt_calSalesBody");
     const empty = document.getElementById("pt_calEmptyState");
     body.innerHTML = "";
@@ -3335,9 +3346,10 @@
     empty.classList.add("hidden");
     rows.forEach(s=>{
       const c = saleCarrierDisplay(s);
+      const dateShown = (s.status==="Issued & Paid") ? (s.effectiveDate || s.date) : s.date;
       const tr = document.createElement("tr");
       tr.innerHTML = `
-        <td class="num">${s.date}</td>
+        <td class="num">${escapeHtml(dateShown||"—")}</td>
         <td>${escapeHtml(s.client||"")}</td>
         <td><span class="carrier-tag"><span class="dot" style="background:${c?c.color:'#999'}"></span>${c?escapeHtml(c.name):'—'}</span></td>
         <td class="num">${fmtMoney(s.ap)}</td>
