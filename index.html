@@ -988,10 +988,10 @@
       <div class="panel">
         <h2>Book snapshot</h2>
         <p class="desc">
-          Issued &amp; Paid and Approved Business are windowed by whatever period you pick below (by effective
-          date, or submit date if no effective date is set). Placement = Issued &amp; Paid ÷ (Issued &amp; Paid +
-          Not Taken + Declined). Persistency = currently Issued &amp; Paid ÷ everything that was ever issued
-          (Issued &amp; Paid + Lapsed + Chargeback) — those two are always all-time ratios, not windowed.
+          All four numbers below are windowed by whatever period you pick (by effective date, or submit date if
+          no effective date is set). Placement = Issued &amp; Paid ÷ (Issued &amp; Paid + Not Taken + Declined),
+          within that window. Persistency = Issued &amp; Paid ÷ everything that was issued and has since lapsed
+          or charged back (Issued &amp; Paid + Lapsed + Chargeback), also within that window.
           Changing a sale's status here only updates your private Production Tracker — it never touches or
           removes anything from the team leaderboard.
         </p>
@@ -1021,8 +1021,8 @@
           <div class="calc-item"><div class="k">Issued &amp; Paid Count</div><div class="v" id="pt_slog_issuedMtdCount">0</div></div>
           <div class="calc-item"><div class="k">Approved Business</div><div class="v" id="pt_slog_approvedAP">$0</div></div>
           <div class="calc-item"><div class="k">Approved Count</div><div class="v" id="pt_slog_approvedCount">0</div></div>
-          <div class="calc-item"><div class="k">Placement Rate <span class="hint">(all-time)</span></div><div class="v" id="pt_slog_placement">—</div></div>
-          <div class="calc-item"><div class="k">Persistency <span class="hint">(all-time)</span></div><div class="v" id="pt_slog_persistency">—</div></div>
+          <div class="calc-item"><div class="k">Placement Rate</div><div class="v" id="pt_slog_placement">—</div></div>
+          <div class="calc-item"><div class="k">Persistency</div><div class="v" id="pt_slog_persistency">—</div></div>
         </div>
       </div>
       <div class="panel">
@@ -3140,19 +3140,17 @@
       if(isNaN(d)) return false;
       return d >= range.start && d < range.end;
     };
-    const issuedAll = sales.filter(s=> s.status==="Issued & Paid"); // all-time, used only for Placement/Persistency
-    const issuedMtd = issuedAll.filter(inWindow); // windowed by the period tabs above
-    const approvedAll = sales.filter(s=> s.status==="Approved");
-    const approved = approvedAll.filter(inWindow); // windowed by the period tabs above
-    const notTaken = sales.filter(s=> s.status==="Not Taken");
-    const declined = sales.filter(s=> s.status==="Declined");
-    const lapsedOrCb = sales.filter(isLapsedOrCb);
+    const issuedMtd = sales.filter(s=> s.status==="Issued & Paid").filter(inWindow); // windowed by the period tabs above
+    const approved = sales.filter(s=> s.status==="Approved").filter(inWindow); // windowed by the period tabs above
+    const notTaken = sales.filter(s=> s.status==="Not Taken").filter(inWindow);
+    const declined = sales.filter(s=> s.status==="Declined").filter(inWindow);
+    const lapsedOrCb = sales.filter(isLapsedOrCb).filter(inWindow);
     const issuedMtdAP = issuedMtd.reduce((a,s)=>a+(s.ap||0),0);
     const approvedAP = approved.reduce((a,s)=>a+(s.ap||0),0);
-    const placementDenom = issuedAll.length + notTaken.length + declined.length;
-    const placement = placementDenom>0 ? (issuedAll.length/placementDenom*100) : null;
-    const persistDenom = issuedAll.length + lapsedOrCb.length;
-    const persistency = persistDenom>0 ? (issuedAll.length/persistDenom*100) : null;
+    const placementDenom = issuedMtd.length + notTaken.length + declined.length;
+    const placement = placementDenom>0 ? (issuedMtd.length/placementDenom*100) : null;
+    const persistDenom = issuedMtd.length + lapsedOrCb.length;
+    const persistency = persistDenom>0 ? (issuedMtd.length/persistDenom*100) : null;
     elIssuedMtd.textContent = fmtMoney(issuedMtdAP);
     document.getElementById("pt_slog_issuedMtdCount").textContent = issuedMtd.length;
     document.getElementById("pt_slog_approvedAP").textContent = fmtMoney(approvedAP);
