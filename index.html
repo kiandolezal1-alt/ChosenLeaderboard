@@ -693,6 +693,10 @@
           <input type="checkbox" id="ls_capped">
           <label style="text-transform:none;font-weight:500;font-size:13px;">Advance capped by carrier <span class="hint">backend then pays as earned once client hits $1,500 in premium</span></label>
         </div>
+        <div class="field backend-toggle hidden" id="ls_debtRow" style="margin-top:22px;">
+          <input type="checkbox" id="ls_applyToDebt" checked>
+          <label style="text-transform:none;font-weight:500;font-size:13px;">Apply this sale's deposit to carrier debt <span class="hint" id="ls_debtHint"></span></label>
+        </div>
         <div class="field">
           <label>Referral Sale?</label>
           <select id="ls_referral_sale">
@@ -722,7 +726,9 @@
       <div class="calc-strip">
         <div class="calc-item"><div class="k">Annual Premium</div><div class="v" id="ls_calc_ap">$0.00</div></div>
         <div class="calc-item"><div class="k">Total Commission</div><div class="v" id="ls_calc_comm">$0.00</div></div>
-        <div class="calc-item"><div class="k">Deposit Amount (9-mo advance)</div><div class="v" id="ls_calc_adv">$0.00</div></div>
+        <div class="calc-item"><div class="k">Deposit Amount (9-mo advance)</div><div class="v" id="ls_calc_adv">$0.00</div>
+          <div id="ls_debtNote" style="display:none;font-size:10.5px;font-weight:600;color:var(--accent-bright);margin-top:4px;"></div>
+        </div>
         <div class="calc-item"><div class="k">Backend (3-mo)</div><div class="v" id="ls_calc_back">$0.00</div></div>
       </div>
       <div class="btn-row">
@@ -1119,6 +1125,10 @@
             <input type="checkbox" id="pt_e_capped">
             <label style="text-transform:none;font-weight:500;font-size:13px;">Advance capped by carrier <span class="hint">backend then pays as earned once client hits $1,500 in premium</span></label>
           </div>
+          <div class="field backend-toggle hidden" id="pt_e_debtRow" style="margin-top:22px;">
+            <input type="checkbox" id="pt_e_applyToDebt">
+            <label style="text-transform:none;font-weight:500;font-size:13px;">Apply this sale's deposit to carrier debt <span class="hint" id="pt_e_debtHint"></span></label>
+          </div>
           <div class="field">
             <label>Referral sale?</label>
             <select id="pt_e_referralSale"><option value="No">No</option><option value="Yes">Yes</option></select>
@@ -1139,7 +1149,9 @@
         <div class="calc-strip">
           <div class="calc-item"><div class="k">Annual Premium</div><div class="v" id="pt_e_calcAP">$0.00</div></div>
           <div class="calc-item"><div class="k">Total Commission</div><div class="v" id="pt_e_calcComm">$0.00</div></div>
-          <div class="calc-item"><div class="k">Deposit Amount (9-mo advance)</div><div class="v" id="pt_e_calcAdv">$0.00</div></div>
+          <div class="calc-item"><div class="k">Deposit Amount (9-mo advance)</div><div class="v" id="pt_e_calcAdv">$0.00</div>
+            <div id="pt_e_debtNote" style="display:none;font-size:10.5px;font-weight:600;color:var(--accent-bright);margin-top:4px;"></div>
+          </div>
           <div class="calc-item"><div class="k">Backend (3-mo)</div><div class="v" id="pt_e_calcBack">$0.00</div></div>
         </div>
         <div class="calc-strip" id="pt_e_renewalStrip" style="border-color:var(--line);">
@@ -1228,6 +1240,20 @@
           <div class="calc-item"><div class="k">Actual (All-Time)</div><div class="v" id="pt_depTotalAll">$0</div></div>
           <div class="calc-item"><div class="k">Gap (All-Time)</div><div class="v" id="pt_depGapAll">$0</div></div>
           <div class="calc-item"><div class="k">Deposits Logged</div><div class="v" id="pt_depCountAll">0</div></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Pending deposits by policy</h2>
+        <p class="desc">Every Issued &amp; Paid policy's Deposit Amount, net of anything already applied to carrier debt. Mark one received once the money actually lands in your account. This is separate from the manual deposit log above/below — it won't double up with it.</p>
+        <div style="overflow-x:auto;margin-top:0;">
+        <table class="data-table">
+          <thead><tr><th>Client</th><th>Carrier / Product</th><th>Effective</th><th>Deposit Amount</th><th>To Debt</th><th>Net to You</th><th>Status</th><th></th></tr></thead>
+          <tbody id="pt_pendingDepositBody"></tbody>
+        </table>
+        </div>
+        <div id="pt_pendingDepositEmpty" class="empty-state hidden">
+          <div class="big">💵</div>
+          <div>No Issued &amp; Paid policies yet.</div>
         </div>
       </div>
       <div class="panel">
@@ -1819,12 +1845,40 @@
     return {ap, commission, advanceAmt, backendAmt, capped:false};
   }
   const DEPOSIT_MONTHS_CLIENT_FALLBACK = 9; // used only if PT hasn't loaded yet
+  // Shows/hides the "Apply this sale's deposit to carrier debt" row based on whether the
+  // selected carrier currently has an outstanding balance, and defaults the checkbox to
+  // checked whenever the carrier changes (the user can still uncheck it per-sale).
+  function updateLsDebtRow(){
+    if(!window.PT) return;
+    const carrierName = document.getElementById("ls_carrier").value;
+    const info = window.PT.debtInfoForCarrier(carrierName);
+    const row = document.getElementById("ls_debtRow");
+    const hint = document.getElementById("ls_debtHint");
+    if(info && info.balance > 0.005){
+      row.classList.remove("hidden");
+      hint.textContent = "— " + fmtMoney(info.balance) + " owed to " + info.carrier;
+      document.getElementById("ls_applyToDebt").checked = true;
+    } else {
+      row.classList.add("hidden");
+    }
+  }
   function lsRecalc(){
     const {ap, commission, advanceAmt, backendAmt} = lsCurrentCalc();
     document.getElementById("ls_calc_ap").textContent = "$" + ap.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
     document.getElementById("ls_calc_comm").textContent = "$" + commission.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
     document.getElementById("ls_calc_adv").textContent = "$" + advanceAmt.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
     document.getElementById("ls_calc_back").textContent = "$" + backendAmt.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+    const note = document.getElementById("ls_debtNote");
+    const row = document.getElementById("ls_debtRow");
+    if(window.PT && note && row && !row.classList.contains("hidden") && document.getElementById("ls_applyToDebt").checked){
+      const info = window.PT.debtInfoForCarrier(document.getElementById("ls_carrier").value);
+      if(info && info.balance > 0.005){
+        const wouldApply = Math.min(info.balance, advanceAmt);
+        const toYou = advanceAmt - wouldApply;
+        note.style.display = "block";
+        note.textContent = fmtMoney(wouldApply) + " to " + info.carrier + " debt, " + fmtMoney(toYou) + " to you";
+      } else { note.style.display = "none"; note.textContent = ""; }
+    } else if(note){ note.style.display = "none"; note.textContent = ""; }
   }
   function refreshLsProductOptions(){
     if(!window.PT) return;
@@ -1832,6 +1886,7 @@
     const products = window.PT.getMasterProductNames(carrierName);
     const sel = document.getElementById("ls_product");
     sel.innerHTML = products.map(p=>`<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join("");
+    updateLsDebtRow();
     lsRecalc();
   }
   function refreshLsCarrierOptions(){
@@ -1857,6 +1912,7 @@
     const status = document.getElementById("ls_status").value;
     const backendReceived = document.getElementById("ls_backend_received").checked;
     const capped = document.getElementById("ls_capped").checked;
+    const applyToDebt = document.getElementById("ls_debtRow").classList.contains("hidden") ? true : document.getElementById("ls_applyToDebt").checked;
     const referralSale = document.getElementById("ls_referral_sale").value;
     const referralsCollected = document.getElementById("ls_referrals_collected").value;
     const reset = document.getElementById("ls_reset").value;
@@ -1878,7 +1934,7 @@
       if(window.PT){
         await window.PT.addSaleFromEntry(json.id, {
           client, carrierName: carrier, productName: product, date, effectiveDate,
-          premium, premType, status, backendReceived, capped,
+          premium, premType, status, backendReceived, capped, applyToDebt,
           referralSale, referralsCollected, reset, notes,
           compOverride: lsOverrideComp()
         });
@@ -1893,9 +1949,11 @@
       document.getElementById("ls_status").value = "Submitted";
       document.getElementById("ls_backend_received").checked = false;
       document.getElementById("ls_capped").checked = false;
+      document.getElementById("ls_applyToDebt").checked = true;
       document.getElementById("ls_referral_sale").value = "No";
       document.getElementById("ls_referrals_collected").value = "No";
       document.getElementById("ls_reset").value = "No";
+      updateLsDebtRow();
       lsRecalc();
       showToast("Submitted to the board + your Production Tracker");
       await refreshEntries(true);
@@ -2244,6 +2302,7 @@
   });
   document.getElementById("ls_carrier").addEventListener("change", refreshLsProductOptions);
   document.getElementById("ls_product").addEventListener("change", lsRecalc);
+  document.getElementById("ls_applyToDebt").addEventListener("change", lsRecalc);
   document.getElementById("refreshBoardBtn").addEventListener("click", async ()=>{
     await refreshEntries(true);
     renderAll();
@@ -3192,12 +3251,37 @@
     document.getElementById("pt_e_calcComm").textContent = fmtMoney(commission);
     document.getElementById("pt_e_calcAdv").textContent = fmtMoney(advanceAmt);
     document.getElementById("pt_e_calcBack").textContent = fmtMoney(backendAmt);
+    // Debt-awareness: "room" is whatever this carrier is still owed PLUS whatever this same
+    // sale already contributed last time it was saved (that contribution is already subtracted
+    // out of the carrier's live balance, so we add it back just for this preview).
+    const row = document.getElementById("pt_e_debtRow");
+    const hint = document.getElementById("pt_e_debtHint");
+    const note = document.getElementById("pt_e_debtNote");
+    const carrierName = document.getElementById("pt_e_carrier").value;
+    const existingSale = editingSaleId ? state.sales.find(s=>s.id===editingSaleId) : null;
+    const previousApplied = (existingSale && existingSale.debtApplied) || 0;
+    const rec = debtRecordForCarrier(carrierName);
+    const availableRoom = (rec ? rec.balance : 0) + previousApplied;
+    if(availableRoom > 0.005){
+      row.classList.remove("hidden");
+      hint.textContent = "— " + fmtMoney(availableRoom) + " owed to " + (rec ? rec.carrier : carrierName);
+      if(document.getElementById("pt_e_applyToDebt").checked){
+        const wouldApply = Math.min(availableRoom, advanceAmt);
+        const toYou = advanceAmt - wouldApply;
+        note.style.display = "block";
+        note.textContent = fmtMoney(wouldApply) + " to " + (rec ? rec.carrier : carrierName) + " debt, " + fmtMoney(toYou) + " to you";
+      } else { note.style.display = "none"; note.textContent = ""; }
+    } else {
+      row.classList.add("hidden");
+      note.style.display = "none"; note.textContent = "";
+    }
   }
   document.getElementById("pt_e_carrier").addEventListener("change", ()=>{ ptEditPopulateProducts(); ptEditRecalc(); });
   ["pt_e_premium","pt_e_premType","pt_e_product","pt_e_compOverride"].forEach(id=>{
     document.getElementById(id).addEventListener("input", ptEditRecalc);
     document.getElementById(id).addEventListener("change", ptEditRecalc);
   });
+  document.getElementById("pt_e_applyToDebt").addEventListener("change", ptEditRecalc);
   function startEditSale(id){
     const sale = state.sales.find(s=>s.id===id);
     if(!sale) return;
@@ -3218,6 +3302,7 @@
     document.getElementById("pt_e_statusLegacyHint").style.display = (sale.status==="Lapsed / Chargeback") ? "" : "none";
     document.getElementById("pt_e_backendReceived").checked = !!sale.backendReceived;
     document.getElementById("pt_e_capped").checked = !!sale.capped;
+    document.getElementById("pt_e_applyToDebt").checked = !!sale.applyToDebt || (sale.debtApplied>0);
     document.getElementById("pt_e_referralSale").value = sale.referralSale || "No";
     document.getElementById("pt_e_referralsCollected").value = sale.referralsCollected || "No";
     document.getElementById("pt_e_reset").value = sale.reset || "No";
@@ -3255,6 +3340,11 @@
     const comp = override !== null ? override : (sugg ? sugg.comp : 0);
     const {ap, commission, advanceAmt, backendAmt} = ptEditCurrentCalc();
     const existing = state.sales[idx];
+    // Debt: undo whatever this sale previously contributed, then (if the checkbox is checked)
+    // re-apply fresh against the newly-computed Deposit Amount — avoids double-counting across edits.
+    const applyToDebtChecked = document.getElementById("pt_e_applyToDebt").checked;
+    if((existing.debtApplied||0) > 0) reverseDebtApplication(existing);
+    const newDebtApplied = applyToDebtChecked ? applyNewSaleToDebt(carrierName, advanceAmt, existing.id, client) : 0;
     const newBackendReceived = document.getElementById("pt_e_backendReceived").checked;
     // Only stomp the per-installment received tracking if the overall checkbox actually changed
     // here — otherwise leave whatever granular month-by-month state the Backend tab has recorded.
@@ -3273,6 +3363,7 @@
       status: document.getElementById("pt_e_status").value,
       backendReceived: newBackendReceived,
       backendMonthsReceived: newBackendMonthsReceived,
+      applyToDebt: applyToDebtChecked, debtApplied: newDebtApplied,
       referralSale: document.getElementById("pt_e_referralSale").value,
       referralsCollected: document.getElementById("pt_e_referralsCollected").value,
       reset: document.getElementById("pt_e_reset").value,
@@ -3283,7 +3374,9 @@
     populatePtCarrierSelects();
     renderPtSalesTable();
     renderPtDashboard();
-    showPtToast("Sale updated");
+    renderPtDebt();
+    renderPtPendingDeposits();
+    showPtToast("Sale updated" + (newDebtApplied>0 ? " — " + fmtMoney(newDebtApplied) + " applied to debt" : ""));
   });
   let ptToastTimer = null;
   function showPtToast(msg){
@@ -3405,6 +3498,51 @@
         if(!confirm("Delete this deposit?")) return;
         state.deposits = state.deposits.filter(d=>d.id!==btn.dataset.id);
         saveState(); renderPtDeposits(); renderPtDashboard();
+      });
+    });
+  }
+  // Per-policy Deposit Amount received/pending tracking (separate from the manually-logged
+  // deposit totals above) — mirrors how Backend tracks its own installments, but as one
+  // lump received/pending toggle per Issued & Paid sale instead of 3 monthly installments.
+  function renderPtPendingDeposits(){
+    const body = document.getElementById("pt_pendingDepositBody");
+    if(!body) return;
+    const empty = document.getElementById("pt_pendingDepositEmpty");
+    const issued = state.sales.filter(s=>s.status==="Issued & Paid");
+    const rows = issued.slice().sort((a,b)=>{
+      const pa = a.depositReceived?1:0, pb = b.depositReceived?1:0;
+      if(pa!==pb) return pa-pb; // pending first
+      return (b.effectiveDate||b.date||"").localeCompare(a.effectiveDate||a.date||"");
+    });
+    body.innerHTML = "";
+    if(rows.length===0){ empty.classList.remove("hidden"); return; }
+    empty.classList.add("hidden");
+    rows.forEach(s=>{
+      const c = saleCarrierDisplay(s);
+      const toDebt = s.debtApplied || 0;
+      const netToYou = (s.advanceAmt||0) - toDebt;
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>${escapeHtml(s.client||"—")}</td>
+        <td><span class="carrier-tag"><span class="dot" style="background:${c?c.color:'#999'}"></span>${c?escapeHtml(c.name):'—'}</span></td>
+        <td class="num">${escapeHtml(s.effectiveDate||s.date||"—")}</td>
+        <td class="num">${fmtMoney(s.advanceAmt||0)}</td>
+        <td class="num">${toDebt>0.005 ? fmtMoney(toDebt) : "—"}</td>
+        <td class="num">${fmtMoney(netToYou)}</td>
+        <td>${s.depositReceived ? '<span class="status-pill status-Issued-Paid">Received</span>' : '<span class="status-pill status-Pending">Pending</span>'}</td>
+        <td class="row-actions"><button class="icon-btn pt-deposit-toggle" data-id="${s.id}" title="${s.depositReceived ? 'Mark pending' : 'Mark received'}">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+        </button></td>
+      `;
+      body.appendChild(tr);
+    });
+    body.querySelectorAll(".pt-deposit-toggle").forEach(btn=>{
+      btn.addEventListener("click", ()=>{
+        const sale = state.sales.find(s=>s.id===btn.dataset.id);
+        if(!sale) return;
+        sale.depositReceived = !sale.depositReceived;
+        saveState();
+        renderPtPendingDeposits();
       });
     });
   }
@@ -3747,6 +3885,17 @@
     if(!rec || !(rec.balance>0)) return 0;
     return applyToDebtBalance(rec, depositAmount, "auto_sale", {saleId, client});
   }
+  // Undoes a previously-applied debt amount for a sale (e.g. the Edit Sale panel's "apply to
+  // debt" checkbox being unchecked) — refunds the amount back onto the carrier's balance and
+  // logs the reversal, so re-editing a sale never double-counts or silently loses the history.
+  function reverseDebtApplication(sale){
+    const applied = sale.debtApplied || 0;
+    if(!(applied>0)) return;
+    const rec = ensureDebtRecord(sale.carrier);
+    rec.balance += applied;
+    rec.totalPaid = Math.max(0, (rec.totalPaid||0) - applied);
+    logDebtHistory(rec, "reversal", applied, {saleId: sale.id, client: sale.client});
+  }
   function populatePtDebtCarrierSelects(){
     const addSel = document.getElementById("pt_debt_carrier");
     if(addSel){
@@ -3801,6 +3950,7 @@
     if(h.type==="manual_add") return "Debt added" + (h.notes?" — "+escapeHtml(h.notes):"");
     if(h.type==="manual_payment") return "Manual payment" + (h.notes?" — "+escapeHtml(h.notes):"");
     if(h.type==="auto_sale") return "Auto from new sale" + (h.client?" — "+escapeHtml(h.client):"");
+    if(h.type==="reversal") return "Reversed (sale edited)" + (h.client?" — "+escapeHtml(h.client):"");
     return escapeHtml(h.type||"");
   }
   function renderPtDebt(){
@@ -4110,6 +4260,7 @@
     renderPtSalesTable();
     renderPtDashboard();
     renderPtDeposits();
+    renderPtPendingDeposits();
     renderPtBackend();
     renderPtRenewals();
     renderPtLeadSpend();
@@ -4238,8 +4389,12 @@
       state.sales.push(newSale);
       // If this carrier has an outstanding debt balance, this sale's Deposit Amount pays it down
       // automatically instead of counting as money paid to the agent — never affects the leaderboard.
-      const debtApplied = applyNewSaleToDebt(newSale.carrier, newSale.advanceAmt, newSale.id, newSale.client);
-      if(debtApplied>0) newSale.debtApplied = debtApplied;
+      // Respects the Log a Sale form's "Apply to debt" checkbox; callers that don't pass
+      // applyToDebt (CSV import, leaderboard backfill, etc.) keep the old unconditional behavior.
+      const applyToDebt = data.applyToDebt !== false;
+      newSale.applyToDebt = applyToDebt;
+      const debtApplied = applyToDebt ? applyNewSaleToDebt(newSale.carrier, newSale.advanceAmt, newSale.id, newSale.client) : 0;
+      newSale.debtApplied = debtApplied;
       saveState();
       renderPtAll();
       if(debtApplied>0) showPtToast(fmtMoney(debtApplied) + " of this sale's deposit applied to your " + newSale.carrier + " debt");
@@ -4270,7 +4425,13 @@
       renderPtAll();
       return res;
     },
-    previewCalc(premium, premType, comp){ return computeCalc(premium, premType, comp||0); }
+    previewCalc(premium, premType, comp){ return computeCalc(premium, premType, comp||0); },
+    // Live lookup used by the Log a Sale form (and Edit Sale panel) to decide whether to show
+    // the "apply to debt" row/preview, without mutating anything.
+    debtInfoForCarrier(carrierName){
+      const rec = debtRecordForCarrier(carrierName);
+      return rec ? {carrier: rec.carrier, balance: rec.balance} : null;
+    }
   };
   /* ---------------- Fill the backend Apps Script textarea (Settings tab) ---------------- */
   (function(){
