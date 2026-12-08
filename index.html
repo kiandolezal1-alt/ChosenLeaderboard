@@ -497,6 +497,7 @@
         <button class="side-btn tab-btn pt-subtab-btn" data-tab="production" data-sub="renewals">Renewals</button>
         <button class="side-btn tab-btn pt-subtab-btn" data-tab="production" data-sub="leadspend">Lead Spend</button>
         <button class="side-btn tab-btn pt-subtab-btn" data-tab="production" data-sub="carriers">Carriers</button>
+        <button class="side-btn tab-btn pt-subtab-btn" data-tab="production" data-sub="carrierdebt">Carrier Debt</button>
         <button class="side-btn tab-btn pt-subtab-btn" data-tab="production" data-sub="data">Data</button>
       </div>
       <div class="sidebar-group">
@@ -987,19 +988,41 @@
       <div class="panel">
         <h2>Book snapshot</h2>
         <p class="desc">
-          Issued &amp; Paid is by effective date (or submit date if no effective date is set); Approved Business
-          is whatever's currently sitting in Approved status, not yet issued. Placement = Issued &amp; Paid ÷
-          (Issued &amp; Paid + Not Taken + Declined). Persistency = currently Issued &amp; Paid ÷ everything that
-          was ever issued (Issued &amp; Paid + Lapsed + Chargeback). Changing a sale's status here only updates
-          your private Production Tracker — it never touches or removes anything from the team leaderboard.
+          Issued &amp; Paid and Approved Business are windowed by whatever period you pick below (by effective
+          date, or submit date if no effective date is set). Placement = Issued &amp; Paid ÷ (Issued &amp; Paid +
+          Not Taken + Declined). Persistency = currently Issued &amp; Paid ÷ everything that was ever issued
+          (Issued &amp; Paid + Lapsed + Chargeback) — those two are always all-time ratios, not windowed.
+          Changing a sale's status here only updates your private Production Tracker — it never touches or
+          removes anything from the team leaderboard.
         </p>
+        <div class="period-tabs" id="pt_slogPeriodTabs">
+          <button class="period-tab" data-period="day">Today</button>
+          <button class="period-tab" data-period="week">This Week</button>
+          <button class="period-tab active" data-period="month">This Month</button>
+          <button class="period-tab" data-period="year">This Year</button>
+          <button class="period-tab" data-period="all">All Time</button>
+          <button class="period-tab" data-period="custom">Custom Range</button>
+        </div>
+        <div class="panel hidden" id="pt_slogCustomRangeRow" style="padding:16px 18px;">
+          <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;">
+            <div class="field" style="min-width:150px;">
+              <label>From</label>
+              <input id="pt_slogCustomRangeFrom" type="date">
+            </div>
+            <div class="field" style="min-width:150px;">
+              <label>To</label>
+              <input id="pt_slogCustomRangeTo" type="date">
+            </div>
+            <button class="btn btn-gold" id="pt_slogApplyCustomRangeBtn" style="margin-bottom:0;">Apply</button>
+          </div>
+        </div>
         <div class="calc-strip" style="margin-top:0;">
-          <div class="calc-item"><div class="k">Issued &amp; Paid (MTD)</div><div class="v" id="pt_slog_issuedMtd">$0</div></div>
-          <div class="calc-item"><div class="k">Issued &amp; Paid Count (MTD)</div><div class="v" id="pt_slog_issuedMtdCount">0</div></div>
+          <div class="calc-item"><div class="k">Issued &amp; Paid</div><div class="v" id="pt_slog_issuedMtd">$0</div></div>
+          <div class="calc-item"><div class="k">Issued &amp; Paid Count</div><div class="v" id="pt_slog_issuedMtdCount">0</div></div>
           <div class="calc-item"><div class="k">Approved Business</div><div class="v" id="pt_slog_approvedAP">$0</div></div>
           <div class="calc-item"><div class="k">Approved Count</div><div class="v" id="pt_slog_approvedCount">0</div></div>
-          <div class="calc-item"><div class="k">Placement Rate</div><div class="v" id="pt_slog_placement">—</div></div>
-          <div class="calc-item"><div class="k">Persistency</div><div class="v" id="pt_slog_persistency">—</div></div>
+          <div class="calc-item"><div class="k">Placement Rate <span class="hint">(all-time)</span></div><div class="v" id="pt_slog_placement">—</div></div>
+          <div class="calc-item"><div class="k">Persistency <span class="hint">(all-time)</span></div><div class="v" id="pt_slog_persistency">—</div></div>
         </div>
       </div>
       <div class="panel">
@@ -1445,6 +1468,91 @@
           <button class="btn btn-gold" id="pt_syncAllSalesBtn">Fix my unmatched sales now</button>
         </div>
         <div id="pt_syncAllSalesResult" style="font-size:12.5px;min-height:16px;margin-top:10px;"></div>
+      </div>
+    </div>
+
+    <!-- ---- Carrier Debt ---- -->
+    <div id="pt-sub-carrierdebt" class="subsection">
+      <div class="panel">
+        <h2>Carrier debt</h2>
+        <p class="desc">
+          Track what you owe a carrier (a chargeback repayment, an advance clawback, etc.). Every time you log a
+          new sale with that carrier, the Deposit Amount it would've paid you is applied toward the balance
+          automatically instead — until the balance hits $0. You can also log a manual payment against the
+          balance at any time.
+        </p>
+        <div class="calc-strip" style="margin-top:0;">
+          <div class="calc-item"><div class="k">Total Outstanding</div><div class="v" id="pt_debt_totalOutstanding">$0</div></div>
+          <div class="calc-item"><div class="k">Carriers Owed</div><div class="v" id="pt_debt_carrierCount">0</div></div>
+          <div class="calc-item"><div class="k">Paid Down (All-Time)</div><div class="v" id="pt_debt_totalPaid">$0</div></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Add debt</h2>
+        <div class="form-grid">
+          <div class="field">
+            <label>Carrier</label>
+            <select id="pt_debt_carrier"></select>
+          </div>
+          <div class="field">
+            <label>Amount ($)</label>
+            <input id="pt_debt_amount" type="number" min="0" step="0.01" placeholder="500.00">
+          </div>
+          <div class="field span-2">
+            <label>Notes <span class="hint">optional — e.g. why this is owed</span></label>
+            <input id="pt_debt_notes" type="text" placeholder="Chargeback on Jane Smith policy">
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-gold" id="pt_addDebtBtn">Add to balance</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Log a manual payment</h2>
+        <p class="desc">For a payment you make directly, outside of a new sale's deposit getting applied automatically.</p>
+        <div class="form-grid">
+          <div class="field">
+            <label>Carrier</label>
+            <select id="pt_debtpay_carrier"><option value="">No carriers currently owed</option></select>
+          </div>
+          <div class="field">
+            <label>Amount ($)</label>
+            <input id="pt_debtpay_amount" type="number" min="0" step="0.01" placeholder="150.00">
+          </div>
+          <div class="field span-2">
+            <label>Notes <span class="hint">optional</span></label>
+            <input id="pt_debtpay_notes" type="text" placeholder="Notes">
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-outline" id="pt_logDebtPaymentBtn">Log payment</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Balances by carrier</h2>
+        <div style="overflow-x:auto;">
+        <table class="data-table">
+          <thead><tr><th>Carrier</th><th>Balance</th><th>Total Added</th><th>Total Paid Down</th><th>Notes</th><th></th></tr></thead>
+          <tbody id="pt_debtTableBody"></tbody>
+        </table>
+        </div>
+        <div id="pt_debtEmptyState" class="empty-state hidden">
+          <div class="big">💳</div>
+          <div>No carrier debt logged — you're all clear.</div>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Payment history</h2>
+        <div style="overflow-x:auto;">
+        <table class="data-table">
+          <thead><tr><th>Date</th><th>Carrier</th><th>Source</th><th>Amount</th><th>Balance After</th></tr></thead>
+          <tbody id="pt_debtHistoryTableBody"></tbody>
+        </table>
+        </div>
+        <div id="pt_debtHistoryEmptyState" class="empty-state hidden">
+          <div class="big">📜</div>
+          <div>No payments logged yet.</div>
+        </div>
       </div>
     </div>
 
@@ -2259,7 +2367,7 @@
   const BACKEND_MONTHS = 3;  // Backend Amount = monthly premium × 3 × comp%, paid as 3 monthly installments
   const CAP_THRESHOLD = 1500; // advance-capped policies: backend starts paying out once the client has paid this much cumulative premium into the policy
   const PALETTE = ["#9FB8DE","#4FAE7C","#D9A441","#D96363","#B7C1CB","#7A8FB0","#6FA8A0","#C99A5B"];
-  const EMPTY_STATE = {agentName:"", contractLevel:100, carriers:[], sales:[], deposits:[], leadSpend:[]};
+  const EMPTY_STATE = {agentName:"", contractLevel:100, carriers:[], sales:[], deposits:[], leadSpend:[], carrierDebts:[], debtHistory:[]};
   // Shared, admin-editable carrier / product / comp-by-contract-level table. Seeded from the
   // FFG comp guide; kept in sync via the CarrierMaster sheet (getCarrierMaster / saveCarrierMaster
   // actions — saveCarrierMaster is admin-only server-side, see the backend script below). Every
@@ -2353,7 +2461,7 @@
     return {policyYear, hasSchedule, thisYearRate, thisYearAmount, cumulativeAmount};
   }
   let currentAuth = null; // {token, email, displayName}
-  let state = Object.assign({}, EMPTY_STATE, {carriers:[], sales:[], deposits:[], leadSpend:[]});
+  let state = Object.assign({}, EMPTY_STATE, {carriers:[], sales:[], deposits:[], leadSpend:[], carrierDebts:[], debtHistory:[]});
   let ptCurrentPeriod = "month";
   let ptCalYear = new Date().getFullYear();
   let ptCalSelectedMonth = new Date().getMonth();
@@ -2399,13 +2507,15 @@
       const raw = localStorage.getItem(storageKey());
       if(raw){
         const parsed = JSON.parse(raw);
-        state = Object.assign({}, EMPTY_STATE, {carriers:[], sales:[], deposits:[], leadSpend:[]}, parsed);
+        state = Object.assign({}, EMPTY_STATE, {carriers:[], sales:[], deposits:[], leadSpend:[], carrierDebts:[], debtHistory:[]}, parsed);
       }
     }catch(e){ console.warn("PT: could not load local cache", e); }
     if(!state.carriers) state.carriers = [];
     if(!state.sales) state.sales = [];
     if(!state.deposits) state.deposits = [];
     if(!state.leadSpend) state.leadSpend = [];
+    if(!state.carrierDebts) state.carrierDebts = [];
+    if(!state.debtHistory) state.debtHistory = [];
   }
   function saveLocal(){
     try{ localStorage.setItem(storageKey(), JSON.stringify(state)); }catch(e){ /* best effort */ }
@@ -2440,7 +2550,7 @@
       const json = await res.json();
       if(!json.ok) throw new Error(json.error || "load_failed");
       if(json.data && (json.data.carriers || json.data.sales || json.data.deposits || json.data.leadSpend)){
-        state = Object.assign({}, EMPTY_STATE, {carriers:[], sales:[], deposits:[], leadSpend:[]}, json.data);
+        state = Object.assign({}, EMPTY_STATE, {carriers:[], sales:[], deposits:[], leadSpend:[], carrierDebts:[], debtHistory:[]}, json.data);
       }
       lastCloudSyncOk = true;
       saveLocal();
@@ -2536,7 +2646,7 @@
     });
   });
   /* ---------------- Period helpers ---------------- */
-  function getPtPeriodRange(period){
+  function computePeriodRange(period, customStart, customEnd){
     const d = new Date();
     let start, end;
     if(period==="day"){
@@ -2552,15 +2662,24 @@
     } else if(period==="year"){
       start = new Date(d.getFullYear(), 0, 1);
       end = new Date(d.getFullYear()+1, 0, 1);
-    } else if(period==="custom" && ptCustomRangeStart){
-      start = new Date(ptCustomRangeStart+"T00:00:00");
-      const endBase = ptCustomRangeEnd ? new Date(ptCustomRangeEnd+"T00:00:00") : new Date(ptCustomRangeStart+"T00:00:00");
+    } else if(period==="custom" && customStart){
+      start = new Date(customStart+"T00:00:00");
+      const endBase = customEnd ? new Date(customEnd+"T00:00:00") : new Date(customStart+"T00:00:00");
       end = new Date(endBase.getFullYear(), endBase.getMonth(), endBase.getDate()+1);
     } else {
       start = new Date(1970,0,1);
       end = new Date(2999,0,1);
     }
     return {start, end};
+  }
+  function getPtPeriodRange(period){
+    return computePeriodRange(period, ptCustomRangeStart, ptCustomRangeEnd);
+  }
+  let ptSlogPeriod = "month";
+  let ptSlogCustomRangeStart = null;
+  let ptSlogCustomRangeEnd = null;
+  function getPtSlogPeriodRange(){
+    return computePeriodRange(ptSlogPeriod, ptSlogCustomRangeStart, ptSlogCustomRangeEnd);
   }
   function normalizeDateString(raw){
     if(!raw) return "";
@@ -2631,6 +2750,33 @@
     ptCustomRangeStart = from;
     ptCustomRangeEnd = to || from;
     renderPtDashboard();
+  });
+  document.querySelectorAll("#pt_slogPeriodTabs .period-tab").forEach(btn=>{
+    btn.addEventListener("click", ()=>{
+      document.querySelectorAll("#pt_slogPeriodTabs .period-tab").forEach(b=>b.classList.remove("active"));
+      btn.classList.add("active");
+      ptSlogPeriod = btn.dataset.period;
+      const row = document.getElementById("pt_slogCustomRangeRow");
+      if(ptSlogPeriod==="custom"){
+        row.classList.remove("hidden");
+        if(!ptSlogCustomRangeStart){
+          const now = new Date();
+          document.getElementById("pt_slogCustomRangeFrom").value = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0,10);
+          document.getElementById("pt_slogCustomRangeTo").value = todayISO();
+        }
+      } else {
+        row.classList.add("hidden");
+      }
+      renderPtSalesLogStats();
+    });
+  });
+  document.getElementById("pt_slogApplyCustomRangeBtn").addEventListener("click", ()=>{
+    const from = document.getElementById("pt_slogCustomRangeFrom").value;
+    const to = document.getElementById("pt_slogCustomRangeTo").value;
+    if(!from){ alert("Pick a start date."); return; }
+    ptSlogCustomRangeStart = from;
+    ptSlogCustomRangeEnd = to || from;
+    renderPtSalesLogStats();
   });
   function renderPtPeriodMetrics(){
     const {start, end} = getPtPeriodRange(ptCurrentPeriod);
@@ -2932,7 +3078,7 @@
         <td><span class="carrier-tag"><span class="dot" style="background:${c?c.color:'#999'}"></span>${c?escapeHtml(c.name):'—'}</span></td>
         <td class="num">${fmtMoney(s.ap)}</td>
         <td class="num">${s.comp}%</td>
-        <td class="num">${fmtMoney(s.advanceAmt)}${s.capped?' <span style="color:var(--warn);font-size:10px;" title="Advance capped by carrier">CAP</span>':''}</td>
+        <td class="num">${fmtMoney(s.advanceAmt)}${s.capped?' <span style="color:var(--warn);font-size:10px;" title="Advance capped by carrier">CAP</span>':''}${s.debtApplied?` <span style="color:var(--blood-bright);font-size:10px;" title="${fmtMoney(s.debtApplied)} of this deposit went toward carrier debt instead of to you">DEBT -${fmtMoney(s.debtApplied)}</span>`:''}</td>
         <td class="num">${fmtMoney(s.backendAmt)}${s.backendReceived?' ✓':''}</td>
         <td><select class="pt-status-select" data-id="${s.id}" style="width:auto;padding:4px 8px;font-size:11px;">
               ${["Submitted","Pending","Approved","Issued & Paid","Not Taken","Declined","Lapsed","Chargeback","Lapsed / Chargeback"].filter(opt=> opt!=="Lapsed / Chargeback" || s.status==="Lapsed / Chargeback").map(opt=>`<option ${opt===s.status?'selected':''}>${opt}</option>`).join("")}
@@ -2986,15 +3132,18 @@
     if(!elIssuedMtd) return; // panel not in DOM yet
     const sales = state.sales;
     const isLapsedOrCb = s => s.status==="Lapsed / Chargeback" || s.status==="Lapsed" || s.status==="Chargeback";
-    const range = getPtPeriodRange("month");
-    const issuedAll = sales.filter(s=> s.status==="Issued & Paid");
-    const issuedMtd = issuedAll.filter(s=>{
+    const range = getPtSlogPeriodRange();
+    const inWindow = s=>{
       const base = s.effectiveDate || s.date;
       if(!base) return false;
-      const d = new Date(base+"T00:00:00");
+      const d = new Date(normalizeDateString(base)+"T00:00:00");
+      if(isNaN(d)) return false;
       return d >= range.start && d < range.end;
-    });
-    const approved = sales.filter(s=> s.status==="Approved");
+    };
+    const issuedAll = sales.filter(s=> s.status==="Issued & Paid"); // all-time, used only for Placement/Persistency
+    const issuedMtd = issuedAll.filter(inWindow); // windowed by the period tabs above
+    const approvedAll = sales.filter(s=> s.status==="Approved");
+    const approved = approvedAll.filter(inWindow); // windowed by the period tabs above
     const notTaken = sales.filter(s=> s.status==="Not Taken");
     const declined = sales.filter(s=> s.status==="Declined");
     const lapsedOrCb = sales.filter(isLapsedOrCb);
@@ -3544,6 +3693,170 @@
       });
     });
   }
+  /* ---------------- Carrier Debt ----------------
+     What you owe a carrier (chargeback repayment, advance clawback, etc.), tracked per carrier
+     name (canonicalized against the shared carrier master so "TFM" and "Transamerica" share one
+     balance). Two ways a balance moves: a manual payment you log yourself, or automatically —
+     every new sale logged for that carrier (via Log a Sale -> addSaleFromEntry) has its Deposit
+     Amount applied straight to the balance instead of being counted as money paid to you, until
+     the balance reaches $0. Nothing here touches the team leaderboard. */
+  function debtRecordForCarrier(carrierName){
+    const canon = canonicalCarrierName(carrierName||"").trim();
+    if(!canon) return null;
+    return state.carrierDebts.find(d=> d.carrier.trim().toLowerCase()===canon.toLowerCase()) || null;
+  }
+  function ensureDebtRecord(carrierName){
+    const canon = canonicalCarrierName(carrierName||"").trim() || (carrierName||"").trim();
+    let rec = debtRecordForCarrier(canon);
+    if(!rec){
+      rec = { id: uid(), carrier: canon, balance: 0, totalAdded: 0, totalPaid: 0, notes: "", createdAt: new Date().toISOString() };
+      state.carrierDebts.push(rec);
+    }
+    return rec;
+  }
+  function logDebtHistory(rec, type, amount, extra){
+    state.debtHistory.push(Object.assign({
+      id: uid(), date: todayISO(), carrierDebtId: rec.id, carrier: rec.carrier,
+      type, amount, balanceAfter: rec.balance
+    }, extra||{}));
+  }
+  // Applies `amount` toward paying down rec's balance (capped at the current balance).
+  // Returns the amount actually applied (0 if there's no balance to pay down).
+  function applyToDebtBalance(rec, amount, type, extra){
+    if(!rec || !(amount>0) || !(rec.balance>0)) return 0;
+    const applied = Math.min(amount, rec.balance);
+    rec.balance -= applied;
+    rec.totalPaid += applied;
+    logDebtHistory(rec, type, applied, extra);
+    return applied;
+  }
+  // Called from addSaleFromEntry (Log a Sale) for every new sale — applies that sale's Deposit
+  // Amount to any outstanding balance for the sale's carrier. Returns the amount applied (0 if none).
+  function applyNewSaleToDebt(carrierName, depositAmount, saleId, client){
+    const rec = debtRecordForCarrier(carrierName);
+    if(!rec || !(rec.balance>0)) return 0;
+    return applyToDebtBalance(rec, depositAmount, "auto_sale", {saleId, client});
+  }
+  function populatePtDebtCarrierSelects(){
+    const addSel = document.getElementById("pt_debt_carrier");
+    if(addSel){
+      const prev = addSel.value;
+      const names = (carrierMaster.carriers||[]).map(c=>c.name).sort((a,b)=>a.localeCompare(b));
+      addSel.innerHTML = names.map(n=>`<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("");
+      if(names.includes(prev)) addSel.value = prev;
+    }
+    const paySel = document.getElementById("pt_debtpay_carrier");
+    if(paySel){
+      const prev = paySel.value;
+      const owed = state.carrierDebts.filter(d=>d.balance>0.005).sort((a,b)=>a.carrier.localeCompare(b.carrier));
+      paySel.innerHTML = owed.length
+        ? owed.map(d=>`<option value="${escapeHtml(d.carrier)}">${escapeHtml(d.carrier)} (${fmtMoney(d.balance)} owed)</option>`).join("")
+        : '<option value="">No carriers currently owed</option>';
+      if(owed.some(d=>d.carrier===prev)) paySel.value = prev;
+    }
+  }
+  document.getElementById("pt_addDebtBtn").addEventListener("click", ()=>{
+    const carrierName = document.getElementById("pt_debt_carrier").value;
+    const amount = parseFloat(document.getElementById("pt_debt_amount").value);
+    const notes = document.getElementById("pt_debt_notes").value.trim();
+    if(!carrierName){ alert("Pick a carrier."); return; }
+    if(isNaN(amount) || amount<=0){ alert("Enter an amount."); return; }
+    const rec = ensureDebtRecord(carrierName);
+    rec.balance += amount;
+    rec.totalAdded += amount;
+    if(notes) rec.notes = notes;
+    logDebtHistory(rec, "manual_add", amount, {notes});
+    saveState();
+    document.getElementById("pt_debt_amount").value = "";
+    document.getElementById("pt_debt_notes").value = "";
+    renderPtDebt();
+    showPtToast("Debt added for " + rec.carrier);
+  });
+  document.getElementById("pt_logDebtPaymentBtn").addEventListener("click", ()=>{
+    const carrierName = document.getElementById("pt_debtpay_carrier").value;
+    const amount = parseFloat(document.getElementById("pt_debtpay_amount").value);
+    const notes = document.getElementById("pt_debtpay_notes").value.trim();
+    if(!carrierName){ alert("Pick a carrier."); return; }
+    if(isNaN(amount) || amount<=0){ alert("Enter an amount."); return; }
+    const rec = debtRecordForCarrier(carrierName);
+    if(!rec || !(rec.balance>0)){ alert("That carrier has no outstanding balance."); return; }
+    const applied = applyToDebtBalance(rec, amount, "manual_payment", {notes});
+    saveState();
+    document.getElementById("pt_debtpay_amount").value = "";
+    document.getElementById("pt_debtpay_notes").value = "";
+    renderPtDebt();
+    showPtToast(fmtMoney(applied) + " logged against " + rec.carrier + (applied<amount ? " (balance paid off — extra ignored)" : ""));
+  });
+  function debtHistorySourceLabel(h){
+    if(h.type==="manual_add") return "Debt added" + (h.notes?" — "+escapeHtml(h.notes):"");
+    if(h.type==="manual_payment") return "Manual payment" + (h.notes?" — "+escapeHtml(h.notes):"");
+    if(h.type==="auto_sale") return "Auto from new sale" + (h.client?" — "+escapeHtml(h.client):"");
+    return escapeHtml(h.type||"");
+  }
+  function renderPtDebt(){
+    populatePtDebtCarrierSelects();
+    const totalOutstanding = state.carrierDebts.reduce((a,d)=>a+Math.max(0,d.balance),0);
+    const totalPaid = state.carrierDebts.reduce((a,d)=>a+(d.totalPaid||0),0);
+    const carriersOwed = state.carrierDebts.filter(d=>d.balance>0.005).length;
+    const elTotal = document.getElementById("pt_debt_totalOutstanding");
+    if(elTotal){
+      elTotal.textContent = fmtMoney(totalOutstanding);
+      document.getElementById("pt_debt_carrierCount").textContent = carriersOwed;
+      document.getElementById("pt_debt_totalPaid").textContent = fmtMoney(totalPaid);
+    }
+    const body = document.getElementById("pt_debtTableBody");
+    const empty = document.getElementById("pt_debtEmptyState");
+    if(body){
+      const rows = state.carrierDebts.slice().sort((a,b)=> (b.balance - a.balance) || a.carrier.localeCompare(b.carrier));
+      body.innerHTML = "";
+      if(rows.length===0){ empty.classList.remove("hidden"); }
+      else {
+        empty.classList.add("hidden");
+        rows.forEach(d=>{
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td><span class="carrier-tag"><span class="dot" style="background:${hashColor(d.carrier)}"></span>${escapeHtml(d.carrier)}</span></td>
+            <td class="num" style="${d.balance>0.005?'color:var(--blood-bright);font-weight:700;':''}">${fmtMoney(d.balance)}</td>
+            <td class="num">${fmtMoney(d.totalAdded)}</td>
+            <td class="num">${fmtMoney(d.totalPaid)}</td>
+            <td>${escapeHtml(d.notes||"—")}</td>
+            <td class="row-actions"><button class="icon-btn pt-debt-del" data-id="${d.id}" title="Remove this carrier debt record">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2m3 0l-1 14a2 2 0 01-2 2H7a2 2 0 01-2-2L4 6"/></svg>
+            </button></td>
+          `;
+          body.appendChild(tr);
+        });
+        body.querySelectorAll(".pt-debt-del").forEach(btn=>{
+          btn.addEventListener("click", ()=>{
+            if(!confirm("Remove this carrier debt record? Its payment history stays logged, but the running balance is deleted.")) return;
+            state.carrierDebts = state.carrierDebts.filter(d=>d.id!==btn.dataset.id);
+            saveState(); renderPtDebt();
+          });
+        });
+      }
+    }
+    const histBody = document.getElementById("pt_debtHistoryTableBody");
+    const histEmpty = document.getElementById("pt_debtHistoryEmptyState");
+    if(histBody){
+      const histRows = state.debtHistory.slice().sort((a,b)=> (b.date||"").localeCompare(a.date||""));
+      histBody.innerHTML = "";
+      if(histRows.length===0){ histEmpty.classList.remove("hidden"); }
+      else {
+        histEmpty.classList.add("hidden");
+        histRows.forEach(h=>{
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td class="num">${escapeHtml(h.date||"—")}</td>
+            <td><span class="carrier-tag"><span class="dot" style="background:${hashColor(h.carrier)}"></span>${escapeHtml(h.carrier)}</span></td>
+            <td>${debtHistorySourceLabel(h)}</td>
+            <td class="num">${fmtMoney(h.amount)}</td>
+            <td class="num">${fmtMoney(h.balanceAfter)}</td>
+          `;
+          histBody.appendChild(tr);
+        });
+      }
+    }
+  }
   function downloadBlob(blob, filename){
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -3648,7 +3961,7 @@
       try{
         const parsed = JSON.parse(reader.result);
         if(!confirm("This will replace your current Production Tracker data with the backup file. Continue?")) return;
-        state = Object.assign({}, EMPTY_STATE, {carriers:[], sales:[], deposits:[], leadSpend:[]}, parsed);
+        state = Object.assign({}, EMPTY_STATE, {carriers:[], sales:[], deposits:[], leadSpend:[], carrierDebts:[], debtHistory:[]}, parsed);
         saveState();
         renderPtAll();
         showPtToast("Backup restored");
@@ -3773,7 +4086,7 @@
   document.getElementById("pt_clearTrackerBtn").addEventListener("click", async ()=>{
     if(!confirm("This permanently deletes all carriers, sales, deposits, and lead spend in your Production Tracker. This can't be undone and does not touch the team leaderboard. Continue?")) return;
     if(!confirm("Are you absolutely sure? Consider exporting a backup first.")) return;
-    state = Object.assign({}, EMPTY_STATE, {carriers:[], sales:[], deposits:[], leadSpend:[]});
+    state = Object.assign({}, EMPTY_STATE, {carriers:[], sales:[], deposits:[], leadSpend:[], carrierDebts:[], debtHistory:[]});
     saveState();
     if(currentAuth && currentAuth.token){
       try{ await fetch(SHEET_API_URL, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body: JSON.stringify({action:"clearTrackerData", token: currentAuth.token})}); }catch(e){}
@@ -3792,6 +4105,7 @@
     renderPtLeadSpend();
     renderPtCalendar();
     renderPtCalendarDetail();
+    renderPtDebt();
   }
   /* ---------------- Migration: old sales → new 9mo/3mo deposit model ----------------
      One-time, additive, idempotent (only touches sales missing `migratedV3`). Nothing is
@@ -3871,7 +4185,7 @@
       if(!auth || !auth.token){
         if(ptPollTimer) clearInterval(ptPollTimer);
         currentAuth = null;
-        state = Object.assign({}, EMPTY_STATE, {carriers:[], sales:[], deposits:[], leadSpend:[]});
+        state = Object.assign({}, EMPTY_STATE, {carriers:[], sales:[], deposits:[], leadSpend:[], carrierDebts:[], debtHistory:[]});
         return;
       }
       currentAuth = auth;
@@ -3898,7 +4212,7 @@
       const hasOverride = data.compOverride !== undefined && data.compOverride !== null && !isNaN(data.compOverride);
       const comp = hasOverride ? data.compOverride : (product ? compForLevel(product, state.contractLevel||100) : (data.comp || 0));
       const calc = computeCalc(data.premium, data.premType, comp);
-      state.sales.push({
+      const newSale = {
         id: uid(), entryId, client: data.client,
         carrier: data.carrierName || "", product: data.productName || "",
         date: data.date, effectiveDate: data.effectiveDate,
@@ -3910,9 +4224,15 @@
         backendMonthsReceived: [!!data.backendReceived, !!data.backendReceived, !!data.backendReceived],
         referralSale: data.referralSale||"No", referralsCollected: data.referralsCollected||"No", reset: data.reset||"No",
         notes: data.notes||""
-      });
+      };
+      state.sales.push(newSale);
+      // If this carrier has an outstanding debt balance, this sale's Deposit Amount pays it down
+      // automatically instead of counting as money paid to the agent — never affects the leaderboard.
+      const debtApplied = applyNewSaleToDebt(newSale.carrier, newSale.advanceAmt, newSale.id, newSale.client);
+      if(debtApplied>0) newSale.debtApplied = debtApplied;
       saveState();
       renderPtAll();
+      if(debtApplied>0) showPtToast(fmtMoney(debtApplied) + " of this sale's deposit applied to your " + newSale.carrier + " debt");
     },
     onTabShown(){ renderPtAll(); },
     // ---- Carrier-master-backed helpers used by the Log a Sale / Sales Log edit dropdowns ----
