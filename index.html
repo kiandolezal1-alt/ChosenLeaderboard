@@ -635,6 +635,10 @@
           <input id="ls_effective_date" type="date">
         </div>
         <div class="field">
+          <label>Issue Date <span class="hint">only if different from Effective Date — when the carrier actually issued &amp; paid</span></label>
+          <input id="ls_issue_date" type="date">
+        </div>
+        <div class="field">
           <label>Carrier</label>
           <select id="ls_carrier"></select>
         </div>
@@ -690,6 +694,10 @@
         <div class="field backend-toggle" style="margin-top:22px;">
           <input type="checkbox" id="ls_backend_received">
           <label style="text-transform:none;font-weight:500;font-size:13px;">Backend already received</label>
+        </div>
+        <div class="field backend-toggle" style="margin-top:22px;">
+          <input type="checkbox" id="ls_commissionReceived">
+          <label style="text-transform:none;font-weight:500;font-size:13px;">Commission received <span class="hint">check once the money has actually hit your account</span></label>
         </div>
         <div class="field backend-toggle" style="margin-top:22px;">
           <input type="checkbox" id="ls_capped">
@@ -895,7 +903,7 @@
       </div>
       <div class="panel">
         <h2 id="pt_periodPanelTitle">This Month</h2>
-        <p class="desc">AP submitted is by submit date. Issued &amp; Paid, commission, and deposits are by effective date instead (falling back to submit date if none is set) — so marking an old policy Issued &amp; Paid today attributes it to the month it was actually effective, not this one.</p>
+        <p class="desc">AP submitted is by submit date. Issued &amp; Paid, commission, and deposits are attributed by Issue Date instead — the date the carrier actually issued &amp; paid, which can run past the end of the effective month (falling back to effective date, then submit date, if no Issue Date is set) — so marking an old policy Issued &amp; Paid today attributes it to the month it actually issued, not this one.</p>
         <div class="calc-strip" style="margin-top:0;">
           <div class="calc-item"><div class="k">AP Submitted</div><div class="v" id="pt_pmAP">$0</div></div>
           <div class="calc-item"><div class="k">Applications</div><div class="v" id="pt_pmCount">0</div></div>
@@ -996,8 +1004,9 @@
       <div class="panel">
         <h2>Book snapshot</h2>
         <p class="desc">
-          All four numbers below are windowed by whatever period you pick (by effective date, or submit date if
-          no effective date is set). "Issued &amp; Paid" here is a historical total — once a policy in this window
+          All four numbers below are windowed by whatever period you pick — Issued &amp; Paid business uses Issue
+          Date when you've set one (since the actual issue can land after the policy's effective month), falling
+          back to effective date, then submit date if neither is set. "Issued &amp; Paid" here is a historical total — once a policy in this window
           reaches Issued &amp; Paid, it stays counted here even if it later lapses or charges back (same rule as
           the leaderboard: a chargeback never erases the original sale). "Approved Business" is everything
           underwriting approved, whether it's still sitting at Approved or went on to actually issue (Issued &amp;
@@ -1090,6 +1099,10 @@
             <input id="pt_e_effectiveDate" type="date">
           </div>
           <div class="field">
+            <label>Issue Date <span class="hint">only if different from Effective Date — the date the carrier actually issued &amp; paid. This decides which month Issued &amp; Paid counts toward.</span></label>
+            <input id="pt_e_issueDate" type="date">
+          </div>
+          <div class="field">
             <label>Carrier</label>
             <select id="pt_e_carrier"></select>
           </div>
@@ -1130,6 +1143,10 @@
           <div class="field backend-toggle" style="margin-top:22px;">
             <input type="checkbox" id="pt_e_backendReceived">
             <label style="text-transform:none;font-weight:500;font-size:13px;">Backend already received</label>
+          </div>
+          <div class="field backend-toggle" style="margin-top:22px;">
+            <input type="checkbox" id="pt_e_commissionReceived">
+            <label style="text-transform:none;font-weight:500;font-size:13px;">Commission received <span class="hint">check once the money has actually hit your account</span></label>
           </div>
           <div class="field backend-toggle" style="margin-top:22px;">
             <input type="checkbox" id="pt_e_capped">
@@ -1191,7 +1208,7 @@
       </div>
       <div class="panel">
         <h2 id="pt_calDetailTitle">Month metrics</h2>
-        <p class="desc">AP submitted is by submit date; Issued &amp; Paid, commission, and deposits are by effective date (falling back to submit date if none is set) for the selected month.</p>
+        <p class="desc">AP submitted is by submit date; Issued &amp; Paid, commission, and deposits are attributed by Issue Date (falling back to effective date, then submit date, if none is set) for the selected month.</p>
         <div class="calc-strip" style="margin-top:0;">
           <div class="calc-item"><div class="k">AP Submitted</div><div class="v" id="pt_calAP">$0</div></div>
           <div class="calc-item"><div class="k">Applications</div><div class="v" id="pt_calCount">0</div></div>
@@ -1612,8 +1629,8 @@
         <p class="desc">
           For backfilling old business into your tracker only — these do <strong>not</strong> post to the team leaderboard or Slack.
           Only <strong>Carrier</strong> and <strong>Annualized Premium</strong> (or <code>Premium</code> + <code>Premium Type</code>) are required.
-          Recognized headers (case-insensitive): <code>Carrier</code>, <code>Effective Date</code>, <code>Annualized Premium</code>, <code>Submit Date</code>,
-          <code>Client</code>, <code>Comp %</code>, <code>Advance Cap</code>, <code>Status</code>, <code>Backend Received</code> (Yes/No),
+          Recognized headers (case-insensitive): <code>Carrier</code>, <code>Effective Date</code>, <code>Issue Date</code>, <code>Annualized Premium</code>, <code>Submit Date</code>,
+          <code>Client</code>, <code>Comp %</code>, <code>Advance Cap</code>, <code>Status</code>, <code>Backend Received</code> (Yes/No), <code>Commission Received</code> (Yes/No),
           <code>Referral Sale</code> (Yes/No), <code>Referrals Collected</code> (Yes/No), <code>Reset</code> (Yes/No), <code>Notes</code>.
         </p>
         <div class="btn-row" style="justify-content:flex-start;margin-top:0;margin-bottom:16px;">
@@ -1912,6 +1929,7 @@
   async function submitEntry(){
     const date = document.getElementById("ls_date").value || todayISO();
     const effectiveDate = document.getElementById("ls_effective_date").value || date;
+    const issueDate = document.getElementById("ls_issue_date").value || "";
     const carrier = document.getElementById("ls_carrier").value;
     const product = document.getElementById("ls_product").value;
     const client = document.getElementById("ls_client").value.trim();
@@ -1922,6 +1940,7 @@
     const statusRaw = document.getElementById("ls_status").value;
     const status = statusRaw==="__custom__" ? (document.getElementById("ls_status_custom").value.trim() || "Submitted") : statusRaw;
     const backendReceived = document.getElementById("ls_backend_received").checked;
+    const commissionReceived = document.getElementById("ls_commissionReceived").checked;
     const capped = document.getElementById("ls_capped").checked;
     const applyToDebt = document.getElementById("ls_debtRow").classList.contains("hidden") ? true : document.getElementById("ls_applyToDebt").checked;
     const referralSale = document.getElementById("ls_referral_sale").value;
@@ -1945,8 +1964,8 @@
       // Comp comes from the shared carrier master at this agent's contract level, not from this form.
       if(window.PT){
         await window.PT.addSaleFromEntry(json.id, {
-          client, carrierName: carrier, productName: product, date, effectiveDate,
-          premium, premType, status, backendReceived, capped, applyToDebt,
+          client, carrierName: carrier, productName: product, date, effectiveDate, issueDate,
+          premium, premType, status, backendReceived, commissionReceived, capped, applyToDebt,
           referralSale, referralsCollected, reset, notes,
           compOverride: lsOverrideComp()
         });
@@ -1957,11 +1976,13 @@
       document.getElementById("ls_client").value = "";
       document.getElementById("ls_date").value = todayISO();
       document.getElementById("ls_effective_date").value = "";
+      document.getElementById("ls_issue_date").value = "";
       document.getElementById("ls_first_time").value = "No";
       document.getElementById("ls_status").value = "Submitted";
       document.getElementById("ls_status_custom").value = "";
       document.getElementById("ls_status_custom").classList.add("hidden");
       document.getElementById("ls_backend_received").checked = false;
+      document.getElementById("ls_commissionReceived").checked = false;
       document.getElementById("ls_capped").checked = false;
       document.getElementById("ls_applyToDebt").checked = true;
       document.getElementById("ls_referral_sale").value = "No";
@@ -2791,16 +2812,26 @@
   function everIssuedStatus(s){
     return s.status==="Issued & Paid" || s.status==="Lapsed" || s.status==="Chargeback" || s.status==="Lapsed / Chargeback";
   }
+  // The date an "ever issued" sale is attributed to for Issued & Paid reporting (Overview,
+  // Calendar, Sales Log Book snapshot). Issue Date — when the carrier actually issued and paid,
+  // which can run past the end of the month the policy is effective — wins when it's set, since
+  // that's the real answer to "what month should this count for." Falls back to Effective Date,
+  // then submit date, same as before Issue Date existed.
+  function issuedAttributionDate(s){
+    return s.issueDate || s.effectiveDate || s.date;
+  }
   function computeMetrics(start, end){
     // "Applications"/"AP Submitted" reflect submission activity for the period, so they're
-    // windowed by submit date. Issued & Paid figures are windowed by EFFECTIVE date instead
-    // (falling back to submit date only if no effective date is set) — so finally marking an
-    // old policy Issued & Paid, or backfilling one you forgot, attributes it to the month it was
-    // actually effective, not the month you happened to update it or log it into the tracker.
-    // "issued" here means "ever reached Issued & Paid with an effective date in this window" —
+    // windowed by submit date. Issued & Paid figures are windowed by ISSUE DATE instead (falling
+    // back to Effective Date, then submit date, if neither is set) — so finally marking an old
+    // policy Issued & Paid, or backfilling one you forgot, attributes it to the month it actually
+    // issued, not the month you happened to update it or log it into the tracker. Issue Date exists
+    // specifically because a policy's actual issue can bleed past the end of the month it was
+    // submitted or effective in.
+    // "issued" here means "ever reached Issued & Paid with an issue/effective date in this window" —
     // it does NOT shrink later if the policy lapses or charges back (see everIssuedStatus above).
     const sales = state.sales.filter(s=>dateInRangePt(s.date, start, end));
-    const issued = state.sales.filter(s=> everIssuedStatus(s) && dateInRangePt(s.effectiveDate || s.date, start, end));
+    const issued = state.sales.filter(s=> everIssuedStatus(s) && dateInRangePt(issuedAttributionDate(s), start, end));
     const totalAP = sales.reduce((a,s)=>a+s.ap,0);
     const count = sales.length;
     const avgAP = count ? totalAP/count : 0;
@@ -3167,10 +3198,10 @@
       const c = saleCarrierDisplay(s);
       const tr = document.createElement("tr");
       tr.innerHTML = `
-        <td class="num">${s.date}</td>
+        <td class="num">${s.date}${s.issueDate?`<div style="font-size:10px;color:var(--accent-bright);margin-top:2px;" title="Issue Date — the month this Issued & Paid sale counts toward">Issued ${escapeHtml(s.issueDate)}</div>`:''}</td>
         <td>${escapeHtml(s.client||"")}</td>
         <td><span class="carrier-tag"><span class="dot" style="background:${c?c.color:'#999'}"></span>${c?escapeHtml(c.name):'—'}</span></td>
-        <td class="num">${fmtMoney(s.ap)}</td>
+        <td class="num">${fmtMoney(s.ap)}${s.commissionReceived?' <span style="color:var(--ok);font-size:10px;" title="Commission received">✓ PAID</span>':''}</td>
         <td class="num">${s.comp}%</td>
         <td class="num">${fmtMoney(s.advanceAmt)}${s.capped?' <span style="color:var(--warn);font-size:10px;" title="Advance capped by carrier">CAP</span>':''}${s.debtApplied?` <span style="color:var(--blood-bright);font-size:10px;" title="${fmtMoney(s.debtApplied)} of this deposit went toward carrier debt instead of to you">DEBT -${fmtMoney(s.debtApplied)}</span>`:''}</td>
         <td class="num">${fmtMoney(s.backendAmt)}${s.backendReceived?' ✓':''}</td>
@@ -3186,6 +3217,7 @@
           <button class="icon-btn pt-backend-toggle" data-id="${s.id}" title="Toggle all 3 backend installments received">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
           </button>
+          <button class="icon-btn pt-commission-toggle" data-id="${s.id}" title="Toggle commission received" style="${s.commissionReceived?'color:var(--ok);':''}font-weight:800;font-size:13px;">$</button>
           <button class="icon-btn pt-sale-del" data-id="${s.id}" title="Delete">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2m3 0l-1 14a2 2 0 01-2 2H7a2 2 0 01-2-2L4 6"/></svg>
           </button>
@@ -3221,6 +3253,15 @@
         }
       });
     });
+    body.querySelectorAll(".pt-commission-toggle").forEach(btn=>{
+      btn.addEventListener("click", ()=>{
+        const sale = state.sales.find(s=>s.id===btn.dataset.id);
+        if(sale){
+          sale.commissionReceived = !sale.commissionReceived;
+          saveState(); renderPtSalesTable();
+        }
+      });
+    });
     body.querySelectorAll(".pt-sale-edit").forEach(btn=>{
       btn.addEventListener("click", ()=>{ startEditSale(btn.dataset.id); });
     });
@@ -3239,8 +3280,12 @@
     if(!elIssuedMtd) return; // panel not in DOM yet
     const sales = state.sales;
     const range = getPtSlogPeriodRange();
+    // Ever-issued sales are windowed by Issue Date (falling back to Effective Date, then submit
+    // date) so a policy that actually issued past month-end lands in the month it really issued.
+    // Everything else (Approved-only, Not Taken, Declined) has no issue date yet, so it keeps
+    // using Effective Date (falling back to submit date).
     const inWindow = s=>{
-      const base = s.effectiveDate || s.date;
+      const base = everIssuedStatus(s) ? issuedAttributionDate(s) : (s.effectiveDate || s.date);
       if(!base) return false;
       const d = new Date(normalizeDateString(base)+"T00:00:00");
       if(isNaN(d)) return false;
@@ -3352,6 +3397,7 @@
     document.getElementById("pt_e_client").value = sale.client || "";
     document.getElementById("pt_e_date").value = sale.date || "";
     document.getElementById("pt_e_effectiveDate").value = sale.effectiveDate || "";
+    document.getElementById("pt_e_issueDate").value = sale.issueDate || "";
     const carrierSel = document.getElementById("pt_e_carrier");
     carrierSel.innerHTML = (window.PT ? window.PT.getMasterCarrierNames() : []).map(n=>`<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("");
     if(sale.carrier) carrierSel.value = canonicalCarrierName(sale.carrier);
@@ -3371,6 +3417,7 @@
     }
     document.getElementById("pt_e_statusLegacyHint").style.display = (sale.status==="Lapsed / Chargeback") ? "" : "none";
     document.getElementById("pt_e_backendReceived").checked = !!sale.backendReceived;
+    document.getElementById("pt_e_commissionReceived").checked = !!sale.commissionReceived;
     document.getElementById("pt_e_capped").checked = !!sale.capped;
     document.getElementById("pt_e_applyToDebt").checked = !!sale.applyToDebt || (sale.debtApplied>0);
     document.getElementById("pt_e_referralSale").value = sale.referralSale || "No";
@@ -3428,6 +3475,7 @@
       client, carrier: carrierName, product: productName,
       date: document.getElementById("pt_e_date").value || existing.date,
       effectiveDate: document.getElementById("pt_e_effectiveDate").value || "",
+      issueDate: document.getElementById("pt_e_issueDate").value || "",
       premType: document.getElementById("pt_e_premType").value,
       premium: parseFloat(document.getElementById("pt_e_premium").value)||0,
       comp, contractLevel: override !== null ? (existing.contractLevel || state.contractLevel||100) : (sugg ? sugg.level : (state.contractLevel||100)),
@@ -3436,6 +3484,7 @@
       status: statusEdit,
       backendReceived: newBackendReceived,
       backendMonthsReceived: newBackendMonthsReceived,
+      commissionReceived: document.getElementById("pt_e_commissionReceived").checked,
       applyToDebt: applyToDebtChecked, debtApplied: newDebtApplied,
       referralSale: document.getElementById("pt_e_referralSale").value,
       referralsCollected: document.getElementById("pt_e_referralsCollected").value,
@@ -3499,12 +3548,13 @@
     document.getElementById("pt_calLeadSpend").textContent = fmtMoney(m.leadSpend);
     document.getElementById("pt_calROI").textContent = fmtROI(m.roi);
     // Shows every sale relevant to either stat above: submitted this month, OR (for Issued & Paid
-    // sales specifically) effective this month — even if it was submitted/backfilled some other month.
+    // sales specifically) issued this month — using Issue Date when set (falling back to
+    // Effective Date, then submit date) — even if it was submitted/backfilled some other month.
     const rows = state.sales.filter(s=>{
       const submittedInRange = dateInRangePt(s.date, start, end);
-      const issuedEffectiveInRange = everIssuedStatus(s) && dateInRangePt(s.effectiveDate || s.date, start, end);
-      return submittedInRange || issuedEffectiveInRange;
-    }).sort((a,b)=> (b.effectiveDate||b.date).localeCompare(a.effectiveDate||a.date));
+      const issuedInRange = everIssuedStatus(s) && dateInRangePt(issuedAttributionDate(s), start, end);
+      return submittedInRange || issuedInRange;
+    }).sort((a,b)=> (issuedAttributionDate(b)||b.date).localeCompare(issuedAttributionDate(a)||a.date));
     const body = document.getElementById("pt_calSalesBody");
     const empty = document.getElementById("pt_calEmptyState");
     body.innerHTML = "";
@@ -3512,7 +3562,7 @@
     empty.classList.add("hidden");
     rows.forEach(s=>{
       const c = saleCarrierDisplay(s);
-      const dateShown = everIssuedStatus(s) ? (s.effectiveDate || s.date) : s.date;
+      const dateShown = everIssuedStatus(s) ? issuedAttributionDate(s) : s.date;
       const tr = document.createElement("tr");
       tr.innerHTML = `
         <td class="num">${escapeHtml(dateShown||"—")}</td>
@@ -4177,10 +4227,10 @@
     downloadBlob(blob, "production-tracker-backup-"+todayISO()+".json");
   });
   document.getElementById("pt_exportCsvBtn").addEventListener("click", ()=>{
-    const header = ["Date","Effective Date","Client","Carrier","Premium Type","Premium","AP","Comp %","Advance %","Advance Cap","Commission","Advance $","Capped","Backend $","Backend Received","Referral Sale","Referrals Collected","Reset","Status","Notes"];
+    const header = ["Date","Effective Date","Issue Date","Client","Carrier","Premium Type","Premium","AP","Comp %","Advance %","Advance Cap","Commission","Advance $","Capped","Backend $","Backend Received","Commission Received","Referral Sale","Referrals Collected","Reset","Status","Notes"];
     const rows = state.sales.map(s=>{
       const c = saleCarrierDisplay(s);
-      return [s.date, s.effectiveDate||"", s.client||"", c?c.name:"", s.premType, s.premium, s.ap.toFixed(2), s.comp, s.advance, s.advanceCap||0, s.commission.toFixed(2), s.advanceAmt.toFixed(2), s.capped?"Yes":"No", s.backendAmt.toFixed(2), s.backendReceived?"Yes":"No", s.referralSale||"No", s.referralsCollected||"No", s.reset||"No", s.status, s.notes||""]
+      return [s.date, s.effectiveDate||"", s.issueDate||"", s.client||"", c?c.name:"", s.premType, s.premium, s.ap.toFixed(2), s.comp, s.advance, s.advanceCap||0, s.commission.toFixed(2), s.advanceAmt.toFixed(2), s.capped?"Yes":"No", s.backendAmt.toFixed(2), s.backendReceived?"Yes":"No", s.commissionReceived?"Yes":"No", s.referralSale||"No", s.referralsCollected||"No", s.reset||"No", s.status, s.notes||""]
         .map(csvCell);
     });
     const csv = [header.join(","), ...rows.map(r=>r.join(","))].join("\n");
@@ -4229,6 +4279,7 @@
   const CSV_HEADER_MAP = {
     date:"date", datesubmitted:"date", submitteddate:"date", submitdate:"date",
     effectivedate:"effectiveDate", effdate:"effectiveDate",
+    issuedate:"issueDate", issuedon:"issueDate", dateissued:"issueDate",
     client:"client", clientname:"client", name:"client", insured:"client",
     carrier:"carrier", carriername:"carrier",
     product:"product", productname:"product", plan:"product",
@@ -4237,6 +4288,7 @@
     ap:"ap", annualpremium:"ap", annualizedpremium:"ap",
     status:"status",
     backendreceived:"backendReceived", backendrecvd:"backendReceived",
+    commissionreceived:"commissionReceived", commissionrecvd:"commissionReceived",
     capped:"capped", advancecapped:"capped", cap:"capped",
     referralsale:"referralSale",
     referralscollected:"referralsCollected", referralcollected:"referralsCollected",
@@ -4288,11 +4340,13 @@
           id: uid(), client: clientName, carrier: carrierName, product: rec.product || (product?product.name:""),
           date: normalizeDateString(rec.date) || todayISO(),
           effectiveDate: normalizeDateString(rec.effectiveDate) || "",
+          issueDate: normalizeDateString(rec.issueDate) || "",
           premType, premium, comp, contractLevel: state.contractLevel||100,
           capped: /^(y|yes|true|1)$/i.test(rec.capped||""), ap: calc.ap, commission: calc.commission, advanceAmt: calc.advanceAmt, backendAmt: calc.backendAmt,
           status, migratedV3: true,
           backendReceived: impBackendReceived,
           backendMonthsReceived: [impBackendReceived, impBackendReceived, impBackendReceived],
+          commissionReceived: /^(y|yes|true|1)$/i.test(rec.commissionReceived||""),
           referralSale: /^(y|yes|true|1)$/i.test(rec.referralSale||"") ? "Yes" : "No",
           referralsCollected: /^(y|yes|true|1)$/i.test(rec.referralsCollected||"") ? "Yes" : "No",
           reset: /^(y|yes|true|1)$/i.test(rec.reset||"") ? "Yes" : "No",
@@ -4449,13 +4503,14 @@
       const newSale = {
         id: uid(), entryId, client: data.client,
         carrier: data.carrierName || "", product: data.productName || "",
-        date: data.date, effectiveDate: data.effectiveDate,
+        date: data.date, effectiveDate: data.effectiveDate, issueDate: data.issueDate || "",
         premType: data.premType, premium: data.premium,
         comp, contractLevel: state.contractLevel||100,
         manualCompOverride: hasOverride ? data.compOverride : null,
         capped: !!data.capped, ap: calc.ap, commission: calc.commission, advanceAmt: calc.advanceAmt, backendAmt: calc.backendAmt,
         status: data.status || "Submitted", backendReceived: !!data.backendReceived,
         backendMonthsReceived: [!!data.backendReceived, !!data.backendReceived, !!data.backendReceived],
+        commissionReceived: !!data.commissionReceived,
         referralSale: data.referralSale||"No", referralsCollected: data.referralsCollected||"No", reset: data.reset||"No",
         notes: data.notes||""
       };
